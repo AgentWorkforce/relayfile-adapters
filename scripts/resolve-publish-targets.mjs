@@ -13,7 +13,7 @@
 // "crm,messaging,slack" expands and de-duplicates correctly.
 
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -35,7 +35,7 @@ const GROUPS = {
   social: ['x'],
 };
 
-function listPublishablePackages() {
+export function listPublishablePackages() {
   // This workflow only publishes the @relayfile/* adapter scope. Packages under
   // other scopes (e.g. @agentworkforce/persona-*) need different npm
   // credentials and have their own workflow (.github/workflows/publish-persona.yml),
@@ -244,4 +244,4 @@ async function main() {
   process.stdout.write(`packages=${list.join(' ')}\n`);
 }
 
-await main();
+if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

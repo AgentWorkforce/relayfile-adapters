@@ -197,21 +197,29 @@ and `LAYOUT.md` changes that consumers must resync against belong here (see
 #   dry_run: true to skip the actual publish, version commit, and push
 ```
 
-The workflow (`.github/workflows/publish.yml`) installs and builds the whole
-workspace with `npx turbo build`, resolves publish targets via
-`scripts/resolve-publish-targets.mjs`, bumps `version` in each resolved
-`packages/<slug>/package.json` (`npm version --no-git-tag-version`, skipped when
-`version: none`), syncs internal dependency specifiers
-(`scripts/sync-internal-dependencies.mjs`), publishes each target to npm with
-`--provenance`, then commits the version bumps as `chore(release): bump ...` and
-pushes. The version bump happens here, never in the feature PR — see
-[Versioning](#versioning) and [Do not bump package versions in feature
-PRs](#do-not-bump-package-versions-in-feature-prs).
+Use one bullet per package under `## [Unreleased]`. Start each bullet with its
+backticked npm name, for example ``- `@relayfile/adapter-core` fixes glob matching.``
+Put it under Added, Changed, Deprecated, Fixed, Security, Removed, Breaking or
+Migration. Added and Deprecated require at least a minor bump. Breaking and
+Removed require a major bump (minor before 1.0). Other sections require a
+patch. Publishing an already assigned version (`none`) uses that version.
 
-The workflow does **not** touch `CHANGELOG.md` — there is no changelog
-automation. Cutting `[Unreleased]` into a dated, versioned section is a manual
-step the releaser performs (rename `[Unreleased]`, open a fresh empty one above
-it) alongside running the publish workflow.
+Publish Package validates the notes, versions the resolved packages and builds
+their tarballs. When a package has no curated entry, its user-facing conventional
+commits since its last published source snapshot (or the previous version bump
+for packages without a release record) supply fallback notes and undergo the
+same bump check. The Actions summary previews the release notes, including each
+exact npm version. A dry run exercises npm publishing with those tarballs.
+After a successful live publish, the workflow tags the release commit as
+`adapters-r<RUN_NUMBER>`, creates a GitHub Release with the same notes and
+persists the versions and changelog on the dispatch branch. Each package’s
+source commit and stable version are recorded in `.publish-history.json`.
+Changes merged during publication stay eligible for the next release. A stable publish
+moves only the selected packages’ entries out of Unreleased. Beta, next and
+prerelease versions keep those entries pending for the stable release.
+
+If publication or release bookkeeping fails, use **Re-run failed jobs** on
+the original run to reuse the prepared tarballs and release commit.
 
 ### Adapter writeback discovery is required
 

@@ -11,7 +11,7 @@
     "build": "npx turbo build",
     "test": "npm run test:publish-targets && npm run test:internal-dependencies && npm run test:writeback-discovery && npm run test:digest-contracts && npm run test:catalog-task-graph && npm run test:adapter-mapping-bundle && npx turbo test catalog:check && npm run test:runtime-bundle",
     "test:catalog-task-graph": "node scripts/verify-catalog-check-task.mjs",
-    "test:publish-targets": "node --test scripts/resolve-publish-targets.test.mjs",
+    "test:publish-targets": "node --test scripts/resolve-publish-targets.test.mjs scripts/publish-changelog.test.mjs",
     "test:internal-dependencies": "node scripts/sync-internal-dependencies.mjs --check",
     "test:writeback-discovery": "node --test scripts/writeback-discovery-normalizer.test.mjs && node scripts/verify-writeback-discovery.mjs",
     "check:writeback-discovery-regen": "node scripts/check-writeback-discovery-regen.mjs",
