@@ -137,7 +137,7 @@ jobs:
           test "$GITHUB_REF_TYPE" = branch
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
-          git add CHANGELOG.md packages/*/package.json package-lock.json
+          git add CHANGELOG.md .publish-history.json packages/*/package.json package-lock.json
           git commit -m "chore(release): $RELEASE_TAG"
           git bundle create "$RUNNER_TEMP/release.bundle" HEAD ^"$GITHUB_SHA"
 
@@ -220,5 +220,14 @@ jobs:
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
           git fetch origin "refs/heads/$GITHUB_REF_NAME"
-          git rebase FETCH_HEAD
+          tip=$(git rev-parse FETCH_HEAD)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" "$tip"
+            node scripts/persist-publish-changelog.mjs "$GITHUB_SHA" HEAD "$tip" > "$RUNNER_TEMP/merged-changelog"
+            git checkout --detach "$tip"
+            git diff --binary "$GITHUB_SHA" release-record -- . ':(exclude)CHANGELOG.md' | git apply --3way --index
+            cp "$RUNNER_TEMP/merged-changelog" CHANGELOG.md
+            git add CHANGELOG.md
+            git commit -C release-record
+          fi
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"

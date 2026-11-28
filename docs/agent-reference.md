@@ -206,12 +206,15 @@ patch. Publishing an already assigned version (`none`) uses that version.
 
 Publish Package validates the notes, versions the resolved packages and builds
 their tarballs. When a package has no curated entry, its user-facing conventional
-commits since the previous version bump supply fallback notes and undergo the
+commits since its last published source snapshot (or the previous version bump
+for packages without a release record) supply fallback notes and undergo the
 same bump check. The Actions summary previews the release notes, including each
 exact npm version. A dry run exercises npm publishing with those tarballs.
 After a successful live publish, the workflow tags the release commit as
 `adapters-r<RUN_NUMBER>`, creates a GitHub Release with the same notes and
-persists the versions and changelog on the dispatch branch. A stable publish
+persists the versions and changelog on the dispatch branch. Each package’s
+source commit and stable version are recorded in `.publish-history.json`.
+Changes merged during publication stay eligible for the next release. A stable publish
 moves only the selected packages’ entries out of Unreleased. Beta, next and
 prerelease versions keep those entries pending for the stable release.
 
