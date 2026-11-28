@@ -1,15 +1,18 @@
 # Changelog
 
-Cross-package release notes for the relayfile adapters workspace. Curate
-`[Unreleased]` as PRs land. The publish workflow does not touch this file, so
-the release cut is manual: when you run a release, rename `[Unreleased]` to the
-published version with a date and open a fresh empty `[Unreleased]` above it.
+Cross-package release notes for the relayfile adapters workspace. Add package-scoped entries under `[Unreleased]` as changes land.
 
 ## [Unreleased]
 
 ### Fixed
 
 - `@relayfile/adapter-core` updates minimatch to 11.0.9 for safer glob matching and declares Node.js 22 or newer, matching its existing Postman converter dependency.
+
+## Historical notes through 2026-11-11
+
+These entries were recorded before automated release tracking.
+
+### Fixed
 
 - `@relayfile/relay-helpers` collection reads now return immediate canonical directory records alongside flat JSON records, exclude `_index.json`, and read GitLab merge requests from their canonical collection while retaining existing draft write paths.
 - `@relayfile/adapter-gitlab` helper writebacks no longer send the transport-only `idempotencyKey` to GitLab, treat `draft-…` note names as creates, and reject unsafe project paths.

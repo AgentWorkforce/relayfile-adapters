@@ -45,14 +45,20 @@ permissions:
   contents: write
   id-token: write
 
+env:
+  RELEASE_TAG: adapters-r${{ github.run_number }}
+
 jobs:
-  publish:
-    name: Publish
+  prepare:
+    name: Prepare release
     runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.resolve.outputs.packages }}
+      prerelease: ${{ steps.changelog.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -61,9 +67,6 @@ jobs:
           registry-url: "https://registry.npmjs.org"
 
       - run: npm ci
-
-      - name: Build all packages
-        run: npx turbo build
 
       - name: Resolve packages to publish
         id: resolve
@@ -97,48 +100,125 @@ jobs:
       - name: Sync internal dependency specifiers
         run: node scripts/sync-internal-dependencies.mjs
 
-      - name: Publish packages
+      - name: Prepare release notes and validate changelog
+        id: changelog
+        if: steps.resolve.outputs.packages != ''
         env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RESOLVED_PACKAGES: ${{ steps.resolve.outputs.packages }}
+          NOTES_FILE: ${{ runner.temp }}/notes.md
+        run: node scripts/publish-changelog.mjs
+
+      - name: Build packages with release versions
+        if: steps.resolve.outputs.packages != ''
+        run: npx turbo build
+
+      - name: Pack release tarballs
+        env:
           RESOLVED_PACKAGES: ${{ steps.resolve.outputs.packages }}
           NPM_PUBLISH_CLI_VERSION: "11.18.0"
         run: |
-          set -euo pipefail
-          while IFS= read -r pkg; do
-            [ -n "$pkg" ] || continue
-            case "$pkg" in
-              *[!a-zA-Z0-9_-]*)
-                echo "Invalid package slug: $pkg" >&2
-                exit 1
-                ;;
-            esac
-            cd "packages/$pkg"
+          for pkg in $RESOLVED_PACKAGES; do
+            mkdir -p "$RUNNER_TEMP/tarballs/$pkg"
+            (cd "packages/$pkg" && npx --yes "npm@$NPM_PUBLISH_CLI_VERSION" pack --ignore-scripts --pack-destination "$RUNNER_TEMP/tarballs/$pkg")
+          done
 
-            name=$(node -p "require('./package.json').name")
-            version=$(node -p "require('./package.json').version")
+      - uses: actions/upload-artifact@v4
+        if: steps.resolve.outputs.packages != ''
+        with:
+          name: release-tarballs
+          path: ${{ runner.temp }}/tarballs/
+          overwrite: true
+          compression-level: 0
 
-            if [ "$INPUT_DRY_RUN" = "true" ]; then
-              echo "DRY RUN: $name@$version"
-              npx --yes "npm@$NPM_PUBLISH_CLI_VERSION" publish --dry-run --access public --tag "$INPUT_TAG" --ignore-scripts
-            else
-              npx --yes "npm@$NPM_PUBLISH_CLI_VERSION" publish --access public --provenance --tag "$INPUT_TAG" --ignore-scripts
-              echo "Published $name@$version"
-            fi
-
-            cd ../..
-          done < <(printf '%s\n' "$RESOLVED_PACKAGES" | tr ' ,' '\n' | sed '/^$/d')
-
-      - name: Commit version bumps
-        if: github.event.inputs.dry_run != 'true' && github.event.inputs.version != 'none'
-        env:
-          INPUT_PACKAGE: ${{ github.event.inputs.package }}
-          INPUT_VERSION: ${{ github.event.inputs.version }}
+      - name: Save release commit
+        if: steps.resolve.outputs.packages != '' && !inputs.dry_run
         run: |
+          test "$GITHUB_REF_TYPE" = branch
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
-          git add packages/*/package.json
-          if ! git diff --staged --quiet; then
-            git commit -m "chore(release): bump ${INPUT_PACKAGE} (${INPUT_VERSION})"
-            git push
+          git add CHANGELOG.md packages/*/package.json package-lock.json
+          git commit -m "chore(release): $RELEASE_TAG"
+          git bundle create "$RUNNER_TEMP/release.bundle" HEAD ^"$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.resolve.outputs.packages != '' && !inputs.dry_run
+        with:
+          name: release-record
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/release.bundle
+            ${{ runner.temp }}/notes.md
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.packages != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.2"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-tarballs
+          path: tarballs
+      - name: Publish prepared packages
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          RESOLVED_PACKAGES: ${{ needs.prepare.outputs.packages }}
+          NPM_PUBLISH_CLI_VERSION: "11.18.0"
+        run: |
+          set -euo pipefail
+          flags=(--provenance)
+          if [[ "$INPUT_DRY_RUN" == true ]]; then flags=(--dry-run); fi
+          for pkg in $RESOLVED_PACKAGES; do
+            tarball=(tarballs/"$pkg"/*.tgz)
+            if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 && "$INPUT_DRY_RUN" != true ]]; then
+              spec=$(tar -xOzf "${tarball[0]}" package/package.json | node -p 'const p = JSON.parse(require("fs").readFileSync(0)); p.name + "@" + p.version')
+              local_hash="sha512-$(openssl dgst -sha512 -binary "${tarball[0]}" | openssl base64 -A)"
+              if [[ "$(npm view "$spec" dist.integrity)" == "$local_hash" ]]; then
+                echo "Already published $spec with matching integrity"
+                continue
+              fi
+            fi
+            npx --yes "npm@$NPM_PUBLISH_CLI_VERSION" publish "${tarball[0]}" --access public --tag "$INPUT_TAG" --ignore-scripts "${flags[@]}"
+          done
+
+  release:
+    needs: [prepare, publish]
+    if: needs.prepare.outputs.packages != '' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-record
+          path: ${{ runner.temp }}/release-record
+      - name: Tag the shipped commit and create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          git fetch "$RUNNER_TEMP/release-record/release.bundle" HEAD
+          git checkout -B release-record FETCH_HEAD
+          git push origin "HEAD:refs/tags/$RELEASE_TAG"
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            flags=()
+            if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+            gh release create "$RELEASE_TAG" --verify-tag --title "Adapters release ${RELEASE_TAG#adapters-r}" \
+              --notes-file "$RUNNER_TEMP/release-record/notes.md" "${flags[@]}"
           fi
+      - name: Persist the released versions and changelog
+        run: |
+          set -euo pipefail
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git fetch origin "refs/heads/$GITHUB_REF_NAME"
+          git rebase FETCH_HEAD
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
