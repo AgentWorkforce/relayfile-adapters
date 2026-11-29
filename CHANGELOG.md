@@ -1,21 +1,29 @@
 # Changelog
 
-Cross-package release notes for the relayfile adapters workspace. Curate
-`[Unreleased]` as PRs land. The publish workflow does not touch this file, so
-the release cut is manual: when you run a release, rename `[Unreleased]` to the
-published version with a date and open a fresh empty `[Unreleased]` above it.
+Cross-package release notes for the relayfile adapters workspace. Add package-scoped entries under `[Unreleased]` as changes land.
 
 ## [Unreleased]
 
 ### Fixed
 
 - `@relayfile/adapter-jira` now keeps comment aliases and global/per-issue indexes current across parent-key changes and sparse deletions.
-- `@relayfile/adapter-gitlab` helper writebacks no longer send the transport-only `idempotencyKey` to GitLab, treat `draft-…` note names as creates, and reject unsafe project paths.
-- `@relayfile/adapter-gitlab` helper writeback paths now preserve project namespace and subgroup separators, matching the adapter's mounted project directories.
+- `@relayfile/adapter-core` updates minimatch to 11.0.9 for safer glob matching and declares Node.js 22 or newer, matching its existing Postman converter dependency.
 
 ### Added
 
 - `@relayfile/adapter-jira` exports comment path, parent-reference, index-row, and root-index helpers for webhook consumers.
+
+## Historical notes through 2026-11-11
+
+These entries were recorded before automated release tracking.
+
+### Fixed
+
+- `@relayfile/relay-helpers` collection reads now return immediate canonical directory records alongside flat JSON records, exclude `_index.json`, and read GitLab merge requests from their canonical collection while retaining existing draft write paths.
+- `@relayfile/adapter-gitlab` helper writebacks no longer send the transport-only `idempotencyKey` to GitLab, treat `draft-…` note names as creates, and reject unsafe project paths.
+- `@relayfile/adapter-gitlab` helper writeback paths now preserve project namespace and subgroup separators, matching the adapter's mounted project directories.
+
+### Added
 
 - `@relayfile/adapter-gitlab/writeback` exports `isGitLabWritebackPath` so queue admission can share the provider resolver's supported operations and path validation.
 - `@relayfile/adapter-gitlab` declares project/personal and group access token connection aliases for the existing GitLab event and filesystem contract.
