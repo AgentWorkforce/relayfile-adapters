@@ -6,7 +6,12 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Fixed
 
+- `@relayfile/adapter-jira` now keeps comment aliases and global/per-issue indexes current across parent-key changes and sparse deletions.
 - `@relayfile/adapter-core` updates minimatch to 11.0.9 for safer glob matching and declares Node.js 22 or newer, matching its existing Postman converter dependency.
+
+### Added
+
+- `@relayfile/adapter-jira` exports comment path, parent-reference, index-row, and root-index helpers for webhook consumers.
 
 ## Historical notes through 2026-11-11
 
