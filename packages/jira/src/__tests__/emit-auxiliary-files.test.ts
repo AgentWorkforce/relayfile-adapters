@@ -793,6 +793,46 @@ describe('comment discovery reconciliation', () => {
     assert.equal(jiraCommentIssueRef(JSON.parse(client.files.get(jiraCommentByIdAliasPath('500'))!).payload), 'OPS-2');
   });
 
+  it('leaves both trees intact when the move checkpoint cannot be written', async () => {
+    const failures = new Set<string>();
+    const client = createClient({ failWriteOn: failures });
+    const emit = (issueKey: string) => emitJiraAuxiliaryFiles(client, {
+      workspaceId: 'ws-1', comments: [{ id: '500', issueKey }],
+    });
+    await emit('KAN-1');
+    const before = new Map(client.files);
+    const alias = jiraCommentByIdAliasPath('500');
+    failures.add(alias);
+    assert.ok((await emit('OPS-2')).errors.some(({ path }) => path === alias));
+    assert.deepEqual(client.files, before);
+    failures.clear();
+    assert.deepEqual((await emit('OPS-2')).errors, []);
+    assert.equal(client.files.get(alias), client.files.get(jiraCommentPath('500', 'OPS-2')));
+  });
+
+  it('cleans both parents on an ID-only deletion after a partial move', async () => {
+    const failures = new Set<string>();
+    const client = createClient({ failWriteOn: failures });
+    const emit = (comments: NonNullable<Parameters<typeof emitJiraAuxiliaryFiles>[1]['comments']>) =>
+      emitJiraAuxiliaryFiles(client, { workspaceId: 'ws-1', comments });
+    await emit([{ id: '501', issueKey: 'KAN-1' }, { id: '502', issueKey: 'OPS-2' }]);
+    const peers = new Map(client.files);
+    await emit([{ id: '500', issueKey: 'KAN-1' }]);
+    failures.add(jiraCommentsIndexPath());
+    const move = await emit([{ id: '500', issueKey: 'OPS-2' }]);
+    assert.ok(move.errors.some(({ path }) => path === jiraCommentsIndexPath()));
+    assert.ok(client.files.has(jiraCommentPath('500', 'OPS-2')));
+    assert.ok(rows(client, 'OPS-2').some(({ id }) => id === '500'));
+
+    failures.clear();
+    failures.add(jiraCommentsIndexPath('OPS-2'));
+    const deletion = [{ id: '500', _deleted: true as const }];
+    assert.ok((await emit(deletion)).errors.some(({ path }) => path === jiraCommentsIndexPath('OPS-2')));
+    failures.clear();
+    assert.deepEqual((await emit(deletion)).errors, []);
+    assert.deepEqual(client.files, peers);
+  });
+
   it('retains a sparse deletion retry anchor until all comment indexes are updated', async () => {
     const failures = new Set<string>();
     const client = createClient({ failWriteOn: failures });

@@ -699,7 +699,8 @@ async function emitComments(
   indexFor(); // An explicit empty bucket still exposes a readable global index.
   const batchState = new Map<string, Record<string, unknown> | null>();
   const aliases = new Map<string, EmitPlan>();
-  const priorReadErrors: EmitAuxiliaryFilesResult['errors'] = [];
+  let checkpointWrites = 0;
+  const priorStateErrors: EmitAuxiliaryFilesResult['errors'] = [];
   const result = await runEmitBatch(client, workspaceId, records, async (record) => {
     const id = readNonEmptyString((record as { id?: unknown }).id);
     if (!id) return {};
@@ -708,50 +709,73 @@ async function emitComments(
     try {
       prior = batchState.has(id) ? batchState.get(id) ?? null : await readCommentPriorAlias(client, workspaceId, alias);
     } catch (error) {
-      priorReadErrors.push({ path: alias, error: String(error) });
+      priorStateErrors.push({ path: alias, error: String(error) });
       return {};
     }
     const priorPayload = prior ? pickPayload(prior) : null;
     const priorIssue = jiraCommentIssueRef(priorPayload);
     const issueIdOrKey = jiraCommentIssueRef(record) ?? priorIssue;
-    // Recompute from stored identity rather than trusting a prior path field.
-    const priorPath = prior ? jiraCommentPath(id, priorIssue) : undefined;
+    // A move can be followed by a different mutation before its indexes flush.
+    // Checkpoint every touched parent in the alias before changing either tree.
+    const parents = new Set<string | null>();
+    if (prior && isRecord(prior.payload) && Array.isArray(prior.pendingCommentParents)) {
+      for (const parent of prior.pendingCommentParents) {
+        if (parent === null || typeof parent === 'string') parents.add(parent);
+      }
+    }
+    if (prior) parents.add(priorIssue ?? null);
+    parents.add(issueIdOrKey ?? null);
+    const pendingCommentParents = [...parents];
+    if (client.readFile && prior && parents.size > 1 && priorIssue !== issueIdOrKey) {
+      try {
+        await client.writeFile({ workspaceId, path: alias, contentType: JSON_CONTENT_TYPE,
+          content: JSON.stringify({ ...prior, payload: priorPayload, pendingCommentParents }) });
+        checkpointWrites++;
+      } catch (error) {
+        priorStateErrors.push({ path: alias, error: String(error) });
+        return {};
+      }
+    }
     const path = jiraCommentPath(id, issueIdOrKey);
-
-    if (isDeleteRecord(record)) {
+    const deleting = isDeleteRecord(record);
+    const deletes: EmitDelete[] = [];
+    for (const parent of parents) {
+      const priorPath = jiraCommentPath(id, parent ?? undefined);
+      if (deleting || priorPath !== path) {
+        deletes.push({ path: priorPath });
+        if (parent) indexFor(parent).set(id, null);
+      }
+    }
+    if (deleting) {
       indexFor().set(id, null);
-      if (priorIssue) indexFor(priorIssue).set(id, null);
-      if (issueIdOrKey) indexFor(issueIdOrKey).set(id, null);
-      batchState.set(id, prior ?? { id, ...(issueIdOrKey ? { issueIdOrKey } : {}) });
+      batchState.set(id, { payload: priorPayload ?? { id, issueIdOrKey }, pendingCommentParents });
       aliases.set(id, { deletes: [{ path: alias }] });
-      return {
-        deletes: [...new Set([path, ...(priorPath ? [priorPath] : [])])]
-          .map((path) => ({ path })),
-      };
+      return { deletes };
     }
 
     const safe = sanitizeJiraRecordForStorage(record as unknown as Record<string, unknown>);
     if (issueIdOrKey) safe.issueIdOrKey = issueIdOrKey;
-    const content = JSON.stringify({
+    const envelope = {
       provider: JIRA_PROVIDER_NAME, objectType: 'comment', objectId: id,
       path, canonicalPath: path, deleted: false, payload: safe,
       ...(connectionId ? { connectionId } : {}),
-    }, null, 2);
+    };
+    const content = JSON.stringify(envelope, null, 2);
     const row = jiraCommentIndexRow({
       ...record, id,
       ...(issueIdOrKey ? { issueIdOrKey } : {}),
     });
     indexFor().set(id, row);
-    if (priorIssue && priorIssue !== issueIdOrKey) indexFor(priorIssue).set(id, null);
     if (issueIdOrKey) indexFor(issueIdOrKey).set(id, row);
-    batchState.set(id, safe);
+    batchState.set(id, { ...envelope, pendingCommentParents });
     aliases.set(id, { writes: [{ path: alias, content, contentType: JSON_CONTENT_TYPE }] });
     return {
       writes: [{ path, content, contentType: JSON_CONTENT_TYPE }],
-      deletes: priorPath && priorPath !== path ? [{ path: priorPath }] : [],
+      deletes,
     };
   });
-  result.errors.push(...priorReadErrors);
+  result.written += checkpointWrites;
+  result.errors.push(...priorStateErrors);
   for (const [path, mutations] of indexes) {
     try {
       const existing = await readCommentIndexRows(client, workspaceId, path);
