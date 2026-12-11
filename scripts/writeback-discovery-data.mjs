@@ -697,6 +697,7 @@ export const adapters = [
         body: str('Plain-text comment body.'),
         html_body: str('HTML comment body.'),
         public: bool('Whether the comment is public. Defaults to true.'),
+        idempotencyKey: str('Optional client-supplied idempotency token (Relayflows helpers add one to every write). The writeback engine may use it to deduplicate repeated writes; it is never forwarded to Zendesk.'),
       }, { body: 'Replace example comment body.', public: true }, { operations: ['create'] }),
       endpoint('/zendesk/tickets/new.json', 'Create Zendesk ticket', 'Creates a Zendesk ticket.', ['subject'], zendeskTicketProps(), { subject: 'Replace example ticket subject' }, { operations: ['create', 'update', 'delete'] }),
       endpoint('/zendesk/users/new.json', 'Create Zendesk user', 'Creates a Zendesk user.', ['name'], zendeskUserProps(), { name: 'Ada Lovelace', email: 'ada@example.com' }, { operations: ['create', 'update', 'delete'] }),
@@ -1532,6 +1533,7 @@ function zendeskTicketProps() {
     type: en(['problem', 'incident', 'question', 'task'], 'Ticket type.'),
     tags: arr(str('Tag.'), 'Ticket tags.'),
     custom_fields: arr(obj('Zendesk custom field.'), 'Zendesk custom fields.'),
+    idempotencyKey: str('Optional client-supplied idempotency token (Relayflows helpers add one to every write). The writeback engine may use it to deduplicate repeated writes; it is never forwarded to Zendesk.'),
   };
 }
 

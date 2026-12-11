@@ -250,6 +250,10 @@
         "description": "Zendesk custom field.",
         "additionalProperties": true
       }
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "description": "Optional client-supplied idempotency token (Relayflows helpers add one to every write). The writeback engine may use it to deduplicate repeated writes; it is never forwarded to Zendesk."
     }
   },
   "additionalProperties": false,

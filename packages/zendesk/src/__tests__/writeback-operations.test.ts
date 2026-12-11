@@ -147,3 +147,24 @@ test('zendesk ticket schema lets synced requester references pass file-native va
     { ok: true },
   );
 });
+
+test('zendesk writebacks accept and never forward a Relayflows idempotencyKey', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { validatePayload } = await import('@relayfile/adapter-core');
+  const load = async (rel: string) =>
+    JSON.parse(await readFile(new URL(`../../discovery/zendesk/${rel}`, import.meta.url), 'utf8'));
+  const ticket = {
+    subject: 'Reschedule',
+    requester: { email: 'ops@acme.example', name: 'Acme Ops' },
+    comment: { body: 'New date.', public: true },
+    idempotencyKey: 'run-1:step-1',
+  };
+  assert.deepEqual(validatePayload(ticket, await load('tickets/.schema.json'), 'create'), { ok: true });
+  const comment = { body: 'New date.', public: true, idempotencyKey: 'run-1:step-2' };
+  assert.deepEqual(validatePayload(comment, await load('tickets/{ticketId}/comments/.schema.json'), 'create'), { ok: true });
+
+  const created = resolveWritebackRequest('/zendesk/tickets/draft-abc.json', JSON.stringify(ticket));
+  assert.equal(JSON.stringify(created.body).includes('idempotencyKey'), false);
+  const replied = resolveWritebackRequest('/zendesk/tickets/123/comments/draft-def.json', JSON.stringify(comment));
+  assert.equal(JSON.stringify(replied.body).includes('idempotencyKey'), false);
+});
