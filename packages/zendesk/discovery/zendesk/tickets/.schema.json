@@ -115,28 +115,40 @@
       "description": "Requester user id. Use `requester` instead to address a contact by email."
     },
     "requester": {
-      "type": "object",
-      "description": "Inline requester. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. Both `email` and `name` are required because Zendesk needs a name to create a new user.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Inline requester for creates and updates. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. When writing, `email` and `name` are both required because Zendesk needs a name to create a new user; the resolver rejects a requester without them. Synced ticket records carry a read-only `{ id, name, email }` reference (or null): it is dropped on update so edited records round-trip, and rejected on create.",
       "properties": {
         "email": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "format": "email",
-          "description": "Requester email address."
+          "description": "Requester email address. Required when writing a requester."
         },
         "name": {
-          "type": "string",
-          "description": "Requester display name; used when Zendesk creates the user."
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Requester display name, used when Zendesk creates the user. Required when writing a requester."
         },
         "locale_id": {
           "type": "integer",
           "description": "Zendesk locale id for a newly created requester."
+        },
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "Synced requester user id. Present only on synced records; dropped on update and rejected on create. Use `requester_id` to change the requester."
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "email",
-        "name"
-      ]
+      "additionalProperties": true
     },
     "email_ccs": {
       "type": "array",

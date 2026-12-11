@@ -228,11 +228,11 @@ function renderSchemaFields(schema, prefix = '') {
     const description = property.description ?? 'No description provided.';
     lines.push(`- \`${path}\` (${status}, ${describeSchemaType(property)}) - ${description}${describeEnum(property)}`);
 
-    if (property.type === 'object' && property.properties) {
+    if (hasSchemaType(property, 'object') && property.properties) {
       lines.push(...renderSchemaFields(property, path));
     }
 
-    if (property.type === 'array' && property.items?.type === 'object' && property.items.properties) {
+    if (hasSchemaType(property, 'array') && hasSchemaType(property.items, 'object') && property.items.properties) {
       lines.push(...renderSchemaFields(property.items, `${path}[]`));
     }
   }
@@ -310,4 +310,8 @@ function renderResourcesTs(adapter) {
   ];
 
   return lines.join('\n');
+}
+
+function hasSchemaType(schema, type) {
+  return Array.isArray(schema?.type) ? schema.type.includes(type) : schema?.type === type;
 }

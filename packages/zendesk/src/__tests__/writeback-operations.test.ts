@@ -126,3 +126,24 @@ test('zendesk ticket writeback rejects malformed requesters, CCs and comments', 
     /internal note/,
   );
 });
+
+test('zendesk ticket schema lets synced requester references pass file-native validation', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { validatePayload } = await import('@relayfile/adapter-core');
+  const schema = JSON.parse(
+    await readFile(new URL('../../discovery/zendesk/tickets/.schema.json', import.meta.url), 'utf8'),
+  );
+  assert.deepEqual(
+    validatePayload({ status: 'pending', requester: { id: 9, name: 'Acme Ops', email: null } }, schema, 'patch'),
+    { ok: true },
+  );
+  assert.deepEqual(validatePayload({ status: 'open', requester: null }, schema, 'patch'), { ok: true });
+  assert.deepEqual(
+    validatePayload(
+      { subject: 'Reschedule', requester: { email: 'ops@acme.example', name: 'Acme Ops', locale_id: 1 } },
+      schema,
+      'create',
+    ),
+    { ok: true },
+  );
+});

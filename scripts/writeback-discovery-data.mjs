@@ -1512,11 +1512,12 @@ function zendeskTicketProps() {
       public: bool('Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true. An internal note cannot be combined with `email_ccs`.'),
     }, { anyOf: [{ required: ['body'] }, { required: ['html_body'] }] }),
     requester_id: int('Requester user id. Use `requester` instead to address a contact by email.'),
-    requester: obj('Inline requester. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. Both `email` and `name` are required because Zendesk needs a name to create a new user.', {
-      email: str('Requester email address.', 'email'),
-      name: str('Requester display name; used when Zendesk creates the user.'),
+    requester: obj('Inline requester for creates and updates. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. When writing, `email` and `name` are both required because Zendesk needs a name to create a new user; the resolver rejects a requester without them. Synced ticket records carry a read-only `{ id, name, email }` reference (or null): it is dropped on update so edited records round-trip, and rejected on create.', {
+      email: str('Requester email address. Required when writing a requester.', 'email', { type: ['string', 'null'] }),
+      name: str('Requester display name, used when Zendesk creates the user. Required when writing a requester.', undefined, { type: ['string', 'null'] }),
       locale_id: int('Zendesk locale id for a newly created requester.'),
-    }, { required: ['email', 'name'], additionalProperties: false }),
+      id: { type: ['integer', 'string'], description: 'Synced requester user id. Present only on synced records; dropped on update and rejected on create. Use `requester_id` to change the requester.' },
+    }, { type: ['object', 'null'] }),
     email_ccs: arr(obj('CC entry. Requires `user_email` or `user_id`.', {
       user_email: str('CC recipient email address.', 'email'),
       user_name: str('CC recipient display name.'),
