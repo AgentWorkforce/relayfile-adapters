@@ -41,7 +41,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.8.7",
+    "@relayfile/adapter-core": "^0.9.0",
     "@relayfile/adapter-linear": "^0.6.2",
     "@relayfile/adapter-reddit": "^0.4.2"
   }

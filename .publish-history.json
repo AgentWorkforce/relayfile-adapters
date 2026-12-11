@@ -1,0 +1,12 @@
+{
+  "@relayfile/adapter-core": {
+    "source": "5b9a96cbddb2e077c8ae01eaf8b9e27fc02e4aec",
+    "stableVersion": "0.9.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-zendesk": {
+    "source": "5b9a96cbddb2e077c8ae01eaf8b9e27fc02e4aec",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  }
+}
