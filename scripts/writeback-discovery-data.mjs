@@ -1506,8 +1506,23 @@ function zendeskTicketProps() {
   return {
     subject: str('Ticket subject.'),
     description: str('Ticket description.'),
-    comment: obj('Initial ticket comment.'),
-    requester_id: int('Requester user id.'),
+    comment: obj('Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note.', {
+      body: str('Plain-text comment body.'),
+      html_body: str('HTML comment body.'),
+      public: bool('Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true.'),
+    }),
+    requester_id: int('Requester user id. Use `requester` instead to address a contact by email.'),
+    requester: obj('Inline requester. Zendesk finds the end user by email or creates one, so outreach to a contact needs no separate user create.', {
+      email: str('Requester email address.', 'email'),
+      name: str('Requester display name; used when Zendesk creates the user.'),
+      locale_id: int('Zendesk locale id for a newly created requester.'),
+    }, { required: ['email'] }),
+    email_ccs: arr(obj('CC entry.', {
+      user_email: str('CC recipient email address.', 'email'),
+      user_name: str('CC recipient display name.'),
+      user_id: int('CC recipient Zendesk user id.'),
+      action: en(['put', 'delete'], 'Add (put) or remove (delete) the CC. Defaults to put.'),
+    }), 'Email CCs copied on public comments.'),
     assignee_id: int('Assignee user id.'),
     group_id: int('Group id.'),
     organization_id: int('Organization id.'),

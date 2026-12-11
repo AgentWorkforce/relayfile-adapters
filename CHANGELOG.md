@@ -4,6 +4,10 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Added
+
+- `@relayfile/adapter-zendesk` ticket writebacks now accept an inline `requester` (`email`, `name`) and `email_ccs`, so an agent can open a ticket for a contact by email and send its first public reply in one write, without creating the user first.
+
 ### Fixed
 
 - `@relayfile/adapter-core` updates minimatch to 11.0.9 for safer glob matching and declares Node.js 22 or newer, matching its existing Postman converter dependency.

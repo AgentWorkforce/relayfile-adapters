@@ -81,12 +81,80 @@
     },
     "comment": {
       "type": "object",
-      "description": "Initial ticket comment.",
+      "description": "Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note.",
+      "properties": {
+        "body": {
+          "type": "string",
+          "description": "Plain-text comment body."
+        },
+        "html_body": {
+          "type": "string",
+          "description": "HTML comment body."
+        },
+        "public": {
+          "type": "boolean",
+          "description": "Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true."
+        }
+      },
       "additionalProperties": true
     },
     "requester_id": {
       "type": "integer",
-      "description": "Requester user id."
+      "description": "Requester user id. Use `requester` instead to address a contact by email."
+    },
+    "requester": {
+      "type": "object",
+      "description": "Inline requester. Zendesk finds the end user by email or creates one, so outreach to a contact needs no separate user create.",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Requester email address."
+        },
+        "name": {
+          "type": "string",
+          "description": "Requester display name; used when Zendesk creates the user."
+        },
+        "locale_id": {
+          "type": "integer",
+          "description": "Zendesk locale id for a newly created requester."
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "email"
+      ]
+    },
+    "email_ccs": {
+      "type": "array",
+      "description": "Email CCs copied on public comments.",
+      "items": {
+        "type": "object",
+        "description": "CC entry.",
+        "properties": {
+          "user_email": {
+            "type": "string",
+            "format": "email",
+            "description": "CC recipient email address."
+          },
+          "user_name": {
+            "type": "string",
+            "description": "CC recipient display name."
+          },
+          "user_id": {
+            "type": "integer",
+            "description": "CC recipient Zendesk user id."
+          },
+          "action": {
+            "enum": [
+              "put",
+              "delete"
+            ],
+            "description": "Add (put) or remove (delete) the CC. Defaults to put."
+          }
+        },
+        "additionalProperties": true
+      }
     },
     "assignee_id": {
       "type": "integer",
