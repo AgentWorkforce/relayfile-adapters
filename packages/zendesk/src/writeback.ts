@@ -9,6 +9,15 @@ const ZENDESK_USERS_ROUTE = '/api/v2/users';
 const ZENDESK_ORGANIZATIONS_ROUTE = '/api/v2/organizations';
 
 export function resolveWritebackRequest(path: string, content: string): ZendeskWritebackRequest {
+  const request = resolveWritebackRequestBody(path, content);
+  // Surface the client idempotency token for the writeback engine's dedup;
+  // the body builders never copy it into the Zendesk payload.
+  const parsed = safeParseJson(content);
+  const idempotencyKey = isRecord(parsed) ? readString(parsed, 'idempotencyKey') : undefined;
+  return idempotencyKey ? { ...request, idempotencyKey } : request;
+}
+
+function resolveWritebackRequestBody(path: string, content: string): ZendeskWritebackRequest {
   const normalized = normalizePath(path);
   const route = classifyWrite(normalized, resources);
 

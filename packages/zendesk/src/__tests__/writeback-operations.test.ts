@@ -165,6 +165,12 @@ test('zendesk writebacks accept and never forward a Relayflows idempotencyKey', 
 
   const created = resolveWritebackRequest('/zendesk/tickets/draft-abc.json', JSON.stringify(ticket));
   assert.equal(JSON.stringify(created.body).includes('idempotencyKey'), false);
+  assert.equal(created.idempotencyKey, 'run-1:step-1');
   const replied = resolveWritebackRequest('/zendesk/tickets/123/comments/draft-def.json', JSON.stringify(comment));
   assert.equal(JSON.stringify(replied.body).includes('idempotencyKey'), false);
+  assert.equal(replied.idempotencyKey, 'run-1:step-2');
+  const updated = resolveWritebackRequest('/zendesk/tickets/123.json', JSON.stringify({ status: 'pending', idempotencyKey: 'run-1:step-3' }));
+  assert.deepEqual(updated.body, { ticket: { status: 'pending' } });
+  assert.equal(updated.idempotencyKey, 'run-1:step-3');
+  assert.equal('idempotencyKey' in resolveWritebackRequest('/zendesk/tickets/draft-ghi.json', '{"subject":"No key"}'), false);
 });
