@@ -41,6 +41,14 @@ export interface ZendeskWritebackRequest {
   method: 'DELETE' | 'PATCH' | 'POST' | 'PUT';
   endpoint: string;
   body?: Record<string, unknown>;
+  /**
+   * Optional client-supplied idempotency token, read off the writeback draft's
+   * top-level `idempotencyKey` field (Relayflows helpers add one to every
+   * write). It is NOT forwarded to Zendesk in `body`; the writeback engine uses
+   * it to deduplicate retries so a re-delivered draft cannot create a second
+   * ticket or comment. Absent when the draft carried no token.
+   */
+  idempotencyKey?: string;
 }
 
 export interface ZendeskUserReference {

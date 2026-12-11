@@ -81,12 +81,117 @@
     },
     "comment": {
       "type": "object",
-      "description": "Initial ticket comment.",
-      "additionalProperties": true
+      "description": "Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note. Requires `body` or `html_body`.",
+      "properties": {
+        "body": {
+          "type": "string",
+          "description": "Plain-text comment body."
+        },
+        "html_body": {
+          "type": "string",
+          "description": "HTML comment body."
+        },
+        "public": {
+          "type": "boolean",
+          "description": "Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true. An internal note cannot be combined with `email_ccs`."
+        }
+      },
+      "additionalProperties": true,
+      "anyOf": [
+        {
+          "required": [
+            "body"
+          ]
+        },
+        {
+          "required": [
+            "html_body"
+          ]
+        }
+      ]
     },
     "requester_id": {
       "type": "integer",
-      "description": "Requester user id."
+      "description": "Requester user id. Use `requester` instead to address a contact by email."
+    },
+    "requester": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Inline requester for creates and updates. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. When writing, `email` and `name` are both required because Zendesk needs a name to create a new user; the resolver rejects a requester without them. Synced ticket records carry a read-only `{ id, name, email }` reference (or null): it is dropped on update so edited records round-trip, and rejected on create.",
+      "properties": {
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "email",
+          "description": "Requester email address. Required when writing a requester."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Requester display name, used when Zendesk creates the user. Required when writing a requester."
+        },
+        "locale_id": {
+          "type": "integer",
+          "description": "Zendesk locale id for a newly created requester."
+        },
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "Synced requester user id. Present only on synced records; dropped on update and rejected on create. Use `requester_id` to change the requester."
+        }
+      },
+      "additionalProperties": true
+    },
+    "email_ccs": {
+      "type": "array",
+      "description": "Email CCs copied on public comments. Not applied when the same write posts an internal note, so that combination is rejected.",
+      "items": {
+        "type": "object",
+        "description": "CC entry. Requires `user_email` or `user_id`.",
+        "properties": {
+          "user_email": {
+            "type": "string",
+            "format": "email",
+            "description": "CC recipient email address."
+          },
+          "user_name": {
+            "type": "string",
+            "description": "CC recipient display name."
+          },
+          "user_id": {
+            "type": "integer",
+            "description": "CC recipient Zendesk user id."
+          },
+          "action": {
+            "enum": [
+              "put",
+              "delete"
+            ],
+            "description": "Add (put) or remove (delete) the CC. Defaults to put."
+          }
+        },
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "user_email"
+            ]
+          },
+          {
+            "required": [
+              "user_id"
+            ]
+          }
+        ]
+      }
     },
     "assignee_id": {
       "type": "integer",
@@ -145,6 +250,10 @@
         "description": "Zendesk custom field.",
         "additionalProperties": true
       }
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "description": "Optional client-supplied idempotency token (Relayflows helpers add one to every write). Surfaced to the writeback engine to deduplicate retries; never forwarded to Zendesk."
     }
   },
   "additionalProperties": false,

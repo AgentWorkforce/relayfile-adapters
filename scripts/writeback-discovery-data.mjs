@@ -697,6 +697,7 @@ export const adapters = [
         body: str('Plain-text comment body.'),
         html_body: str('HTML comment body.'),
         public: bool('Whether the comment is public. Defaults to true.'),
+        idempotencyKey: str('Optional client-supplied idempotency token (Relayflows helpers add one to every write). Surfaced to the writeback engine to deduplicate retries; never forwarded to Zendesk.'),
       }, { body: 'Replace example comment body.', public: true }, { operations: ['create'] }),
       endpoint('/zendesk/tickets/new.json', 'Create Zendesk ticket', 'Creates a Zendesk ticket.', ['subject'], zendeskTicketProps(), { subject: 'Replace example ticket subject' }, { operations: ['create', 'update', 'delete'] }),
       endpoint('/zendesk/users/new.json', 'Create Zendesk user', 'Creates a Zendesk user.', ['name'], zendeskUserProps(), { name: 'Ada Lovelace', email: 'ada@example.com' }, { operations: ['create', 'update', 'delete'] }),
@@ -1506,8 +1507,24 @@ function zendeskTicketProps() {
   return {
     subject: str('Ticket subject.'),
     description: str('Ticket description.'),
-    comment: obj('Initial ticket comment.'),
-    requester_id: int('Requester user id.'),
+    comment: obj('Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note. Requires `body` or `html_body`.', {
+      body: str('Plain-text comment body.'),
+      html_body: str('HTML comment body.'),
+      public: bool('Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true. An internal note cannot be combined with `email_ccs`.'),
+    }, { anyOf: [{ required: ['body'] }, { required: ['html_body'] }] }),
+    requester_id: int('Requester user id. Use `requester` instead to address a contact by email.'),
+    requester: obj('Inline requester for creates and updates. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. When writing, `email` and `name` are both required because Zendesk needs a name to create a new user; the resolver rejects a requester without them. Synced ticket records carry a read-only `{ id, name, email }` reference (or null): it is dropped on update so edited records round-trip, and rejected on create.', {
+      email: str('Requester email address. Required when writing a requester.', 'email', { type: ['string', 'null'] }),
+      name: str('Requester display name, used when Zendesk creates the user. Required when writing a requester.', undefined, { type: ['string', 'null'] }),
+      locale_id: int('Zendesk locale id for a newly created requester.'),
+      id: { type: ['integer', 'string'], description: 'Synced requester user id. Present only on synced records; dropped on update and rejected on create. Use `requester_id` to change the requester.' },
+    }, { type: ['object', 'null'] }),
+    email_ccs: arr(obj('CC entry. Requires `user_email` or `user_id`.', {
+      user_email: str('CC recipient email address.', 'email'),
+      user_name: str('CC recipient display name.'),
+      user_id: int('CC recipient Zendesk user id.'),
+      action: en(['put', 'delete'], 'Add (put) or remove (delete) the CC. Defaults to put.'),
+    }, { anyOf: [{ required: ['user_email'] }, { required: ['user_id'] }], additionalProperties: false }), 'Email CCs copied on public comments. Not applied when the same write posts an internal note, so that combination is rejected.'),
     assignee_id: int('Assignee user id.'),
     group_id: int('Group id.'),
     organization_id: int('Organization id.'),
@@ -1516,6 +1533,7 @@ function zendeskTicketProps() {
     type: en(['problem', 'incident', 'question', 'task'], 'Ticket type.'),
     tags: arr(str('Tag.'), 'Ticket tags.'),
     custom_fields: arr(obj('Zendesk custom field.'), 'Zendesk custom fields.'),
+    idempotencyKey: str('Optional client-supplied idempotency token (Relayflows helpers add one to every write). Surfaced to the writeback engine to deduplicate retries; never forwarded to Zendesk.'),
   };
 }
 

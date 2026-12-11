@@ -82,6 +82,10 @@
     "public": {
       "type": "boolean",
       "description": "Whether the comment is public. Defaults to true."
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "description": "Optional client-supplied idempotency token (Relayflows helpers add one to every write). Surfaced to the writeback engine to deduplicate retries; never forwarded to Zendesk."
     }
   },
   "additionalProperties": false,
