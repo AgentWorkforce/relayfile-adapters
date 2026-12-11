@@ -81,7 +81,7 @@
     },
     "comment": {
       "type": "object",
-      "description": "Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note.",
+      "description": "Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note. Requires `body` or `html_body`.",
       "properties": {
         "body": {
           "type": "string",
@@ -93,10 +93,22 @@
         },
         "public": {
           "type": "boolean",
-          "description": "Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true."
+          "description": "Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true. An internal note cannot be combined with `email_ccs`."
         }
       },
-      "additionalProperties": true
+      "additionalProperties": true,
+      "anyOf": [
+        {
+          "required": [
+            "body"
+          ]
+        },
+        {
+          "required": [
+            "html_body"
+          ]
+        }
+      ]
     },
     "requester_id": {
       "type": "integer",
@@ -104,7 +116,7 @@
     },
     "requester": {
       "type": "object",
-      "description": "Inline requester. Zendesk finds the end user by email or creates one, so outreach to a contact needs no separate user create.",
+      "description": "Inline requester. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. Both `email` and `name` are required because Zendesk needs a name to create a new user.",
       "properties": {
         "email": {
           "type": "string",
@@ -120,17 +132,18 @@
           "description": "Zendesk locale id for a newly created requester."
         }
       },
-      "additionalProperties": true,
+      "additionalProperties": false,
       "required": [
-        "email"
+        "email",
+        "name"
       ]
     },
     "email_ccs": {
       "type": "array",
-      "description": "Email CCs copied on public comments.",
+      "description": "Email CCs copied on public comments. Not applied when the same write posts an internal note, so that combination is rejected.",
       "items": {
         "type": "object",
-        "description": "CC entry.",
+        "description": "CC entry. Requires `user_email` or `user_id`.",
         "properties": {
           "user_email": {
             "type": "string",
@@ -153,7 +166,19 @@
             "description": "Add (put) or remove (delete) the CC. Defaults to put."
           }
         },
-        "additionalProperties": true
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "user_email"
+            ]
+          },
+          {
+            "required": [
+              "user_id"
+            ]
+          }
+        ]
       }
     },
     "assignee_id": {

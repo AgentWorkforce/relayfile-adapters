@@ -1506,23 +1506,23 @@ function zendeskTicketProps() {
   return {
     subject: str('Ticket subject.'),
     description: str('Ticket description.'),
-    comment: obj('Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note.', {
+    comment: obj('Initial ticket comment. A public comment on a new ticket is emailed to the requester by Zendesk notification triggers; set `public: false` for an internal note. Requires `body` or `html_body`.', {
       body: str('Plain-text comment body.'),
       html_body: str('HTML comment body.'),
-      public: bool('Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true.'),
-    }),
+      public: bool('Whether the comment is a public reply (true) or an internal note (false). Zendesk defaults to true. An internal note cannot be combined with `email_ccs`.'),
+    }, { anyOf: [{ required: ['body'] }, { required: ['html_body'] }] }),
     requester_id: int('Requester user id. Use `requester` instead to address a contact by email.'),
-    requester: obj('Inline requester. Zendesk finds the end user by email or creates one, so outreach to a contact needs no separate user create.', {
+    requester: obj('Inline requester. Zendesk reuses the end user with this email or creates one, so outreach to a contact needs no separate user create. Both `email` and `name` are required because Zendesk needs a name to create a new user.', {
       email: str('Requester email address.', 'email'),
       name: str('Requester display name; used when Zendesk creates the user.'),
       locale_id: int('Zendesk locale id for a newly created requester.'),
-    }, { required: ['email'] }),
-    email_ccs: arr(obj('CC entry.', {
+    }, { required: ['email', 'name'], additionalProperties: false }),
+    email_ccs: arr(obj('CC entry. Requires `user_email` or `user_id`.', {
       user_email: str('CC recipient email address.', 'email'),
       user_name: str('CC recipient display name.'),
       user_id: int('CC recipient Zendesk user id.'),
       action: en(['put', 'delete'], 'Add (put) or remove (delete) the CC. Defaults to put.'),
-    }), 'Email CCs copied on public comments.'),
+    }, { anyOf: [{ required: ['user_email'] }, { required: ['user_id'] }], additionalProperties: false }), 'Email CCs copied on public comments. Not applied when the same write posts an internal note, so that combination is rejected.'),
     assignee_id: int('Assignee user id.'),
     group_id: int('Group id.'),
     organization_id: int('Organization id.'),

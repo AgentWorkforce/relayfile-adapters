@@ -297,7 +297,78 @@ const ORGANIZATION_FIELDS = new Set([
 ]);
 
 function pickTicketFields(source: Record<string, unknown>, includeRequired: boolean): Record<string, unknown> {
-  return pickAllowedFields(source, TICKET_FIELDS, includeRequired ? ['subject'] : []);
+  const ticket = pickAllowedFields(source, TICKET_FIELDS, includeRequired ? ['subject'] : []);
+  validateTicketComment(ticket.comment);
+  if (!includeRequired && isSyncedRequesterReference(ticket.requester)) {
+    // Synced ticket records carry a read-only `requester: { id, name, email }`
+    // reference (or null). Edits round-tripped from a canonical file must not
+    // fail on it; changing the requester of an existing ticket uses `requester_id`.
+    delete ticket.requester;
+  }
+  if (ticket.requester !== undefined) ticket.requester = normalizeRequester(ticket.requester);
+  if (ticket.email_ccs !== undefined) {
+    ticket.email_ccs = normalizeEmailCcs(ticket.email_ccs);
+    if (isRecord(ticket.comment) && ticket.comment.public === false) {
+      throw new Error('ticket writeback cannot change `email_ccs` in the same write as an internal note (`comment.public: false`); Zendesk ignores the CC change');
+    }
+  }
+  return ticket;
+}
+
+function validateTicketComment(comment: unknown): void {
+  if (comment === undefined) return;
+  if (!isRecord(comment) || !(readString(comment, 'body') ?? readString(comment, 'html_body'))) {
+    throw new Error('ticket `comment` requires a non-empty `body` or `html_body`');
+  }
+}
+
+function isSyncedRequesterReference(value: unknown): boolean {
+  return value === null || (isRecord(value) && 'id' in value);
+}
+
+const REQUESTER_FIELDS = ['email', 'name', 'locale_id'] as const;
+
+function normalizeRequester(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) {
+    throw new Error('ticket `requester` must be an object with `email` and `name`');
+  }
+  for (const key of Object.keys(value)) {
+    if (!(REQUESTER_FIELDS as readonly string[]).includes(key)) {
+      throw new Error(`ticket \`requester\` does not accept \`${key}\`; use \`requester_id\` to reference an existing user by id`);
+    }
+  }
+  const email = readString(value, 'email');
+  const name = readString(value, 'name');
+  if (!email || !name) {
+    throw new Error('ticket `requester` requires a non-empty `email` and `name` (Zendesk needs a name to create a new user)');
+  }
+  return compactObject({ email, name, locale_id: value.locale_id });
+}
+
+const EMAIL_CC_FIELDS = ['user_email', 'user_name', 'user_id', 'action'] as const;
+
+function normalizeEmailCcs(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) {
+    throw new Error('ticket `email_ccs` must be an array');
+  }
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) {
+      throw new Error(`ticket \`email_ccs[${index}]\` must be an object`);
+    }
+    for (const key of Object.keys(entry)) {
+      if (!(EMAIL_CC_FIELDS as readonly string[]).includes(key)) {
+        throw new Error(`ticket \`email_ccs[${index}]\` does not accept \`${key}\``);
+      }
+    }
+    const hasId = typeof entry.user_id === 'number' || (typeof entry.user_id === 'string' && entry.user_id.trim() !== '');
+    if (!readString(entry, 'user_email') && !hasId) {
+      throw new Error(`ticket \`email_ccs[${index}]\` requires \`user_email\` or \`user_id\``);
+    }
+    if (entry.action !== undefined && entry.action !== 'put' && entry.action !== 'delete') {
+      throw new Error(`ticket \`email_ccs[${index}].action\` must be \`put\` or \`delete\``);
+    }
+    return entry;
+  });
 }
 
 function pickUserFields(source: Record<string, unknown>, includeRequired: boolean): Record<string, unknown> {

@@ -6,7 +6,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Added
 
-- `@relayfile/adapter-zendesk` ticket writebacks now accept an inline `requester` (`email`, `name`) and `email_ccs`, so an agent can open a ticket for a contact by email and send its first public reply in one write, without creating the user first.
+- `@relayfile/adapter-zendesk` ticket writebacks now accept an inline `requester` (`email`, `name`, optional `locale_id`) and `email_ccs` (each with `user_email` or `user_id`), so an agent can open a ticket for a contact by email and send its first public reply in one write, without creating the user first. Malformed requesters, CC entries, comments without a body, and CC changes combined with an internal note are rejected before reaching Zendesk.
 
 ### Fixed
 
