@@ -5,10 +5,12 @@ Always run \`ls\` before constructing a path. Zendesk records use the provider's
 ## Tree
 
 \`/zendesk/LAYOUT.md\` is this guide.
-\`/zendesk/tickets/<ticketId>.json\` is the canonical ticket record.
-\`/zendesk/tickets/<ticketId>/comments/<commentId>.json\` holds a ticket's comments. They are child records, not canonical tickets.
+\`/zendesk/tickets/<ticketId>.json\` is the canonical ticket record. Its comments are embedded in the ticket's \`comments\` array; ingestion writes no per-comment files.
+\`/zendesk/tickets/<ticketId>/comments/\` is a write-only create target for public replies and internal notes.
 \`/zendesk/users/<userId>.json\` is the canonical user record.
 \`/zendesk/organizations/<organizationId>.json\` is the canonical organization record.
+
+Webhook-ingested records wrap provider fields in an envelope with \`provider\`, \`objectType\`, \`objectId\`, \`deleted\`, and \`payload\` (the Zendesk fields). Query through \`(.payload // .)\` so envelope and flat records both work.
 
 ## Indexes
 
@@ -20,9 +22,11 @@ None today: there are no \`by-*\` subtrees. Canonical paths are \`/zendesk/<reso
 
 ## Writeback
 
-- Create a ticket: write JSON to a non-canonical filename such as \`/zendesk/tickets/reschedule TEST-1.json\` with \`{ "subject", "requester": { "email", "name" }, "comment": { "body", "public": true }, "tags" }\`. The draft is rewritten as a receipt \`{ "created": "<id>", "path", "url" }\`.
+- Create a ticket: write JSON to a non-canonical filename such as \`/zendesk/tickets/reschedule-TEST-1.json\`:
+  \`{ "subject": "Delivery rescheduled", "requester": { "email": "buyer@example.com", "name": "Buyer" }, "comment": { "body": "Your delivery moved to Dec 15.", "public": true }, "tags": ["reschedule"] }\`.
+  The draft is rewritten as a receipt such as \`{ "created": "12345", "path": "/zendesk/tickets/12345.json", "url": "https://example.zendesk.com/agent/tickets/12345" }\`.
 - Update a ticket or user: write mutable fields to \`/zendesk/<resource>/<id>.json\`. Delete: \`rm\` it.
-- Reply on a ticket: write \`{ "body", "public" }\` to a new filename under \`/zendesk/tickets/<ticketId>/comments/\`.
+- Reply on a ticket: write \`{ "body": "Thanks, we are on it.", "public": true }\` to a non-numeric filename such as \`/zendesk/tickets/12345/comments/reply-draft.json\`. A numeric filename is treated as an update, which comments do not support.
 
 Schemas and create examples live under \`/discovery/zendesk/\`.
 
@@ -32,9 +36,9 @@ Zendesk does not emit JSONL in this adapter today.
 
 \`\`\`bash
 ls /zendesk/tickets
-jq '{id, subject, status}' /zendesk/tickets/*.json
-jq -r 'select(.status == "open") | .id' /zendesk/tickets/*.json
-ls /zendesk/tickets/<ticketId>/comments
+jq '(.payload // .) | {id, subject, status}' /zendesk/tickets/*.json
+jq -r '(.payload // .) | select(.status == "open") | .id' /zendesk/tickets/*.json
+jq '(.payload // .).comments // [] | length' /zendesk/tickets/12345.json
 grep -l '"reschedule"' /zendesk/tickets/*.json
 \`\`\`
 `;

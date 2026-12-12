@@ -28,4 +28,16 @@ describe('zendesk layout prompt', () => {
       assert.ok(content.includes(path), `expected ${path}`);
     }
   });
+
+  it('keeps examples copy-pasteable and envelope-aware', () => {
+    const { content } = zendeskLayoutPromptFile();
+    // Every inline JSON example must parse.
+    for (const [, json] of content.matchAll(/`(\{ ".*?\})`/gu)) {
+      assert.doesNotThrow(() => JSON.parse(json!), `invalid JSON example: ${json}`);
+    }
+    // Shell examples must not contain <placeholder> redirections.
+    const shell = content.slice(content.indexOf('```bash'));
+    assert.doesNotMatch(shell, /<[A-Za-z]+>/u);
+    assert.match(shell, /\(\.payload \/\/ \.\)/u);
+  });
 });
