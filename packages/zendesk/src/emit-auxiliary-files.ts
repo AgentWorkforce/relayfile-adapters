@@ -50,11 +50,13 @@ export interface ZendeskIndexRow {
 }
 
 /**
- * Alias files are minimal pointers for every Zendesk resource: readers follow
- * `canonicalPath`. Ticket and user records carry customer data, so aliases
- * never copy the record body. Ticket pointers also carry the bucket keys
- * (`status`, `priority`, `assignee_id`, `requester_id`) so a later sync can
- * find and remove stale aliases for a record that is no longer in the index.
+ * Alias files are minimal pointers, and only tickets have them: readers follow
+ * `canonicalPath`. Users and organizations get no aliases, because their
+ * canonical `<id>.json` already is the id lookup. Ticket records carry
+ * customer data, so aliases never copy the record body. Ticket pointers also
+ * carry the bucket keys (`status`, `priority`, `assignee_id`, `requester_id`)
+ * so a later sync can find and remove stale aliases for a record that is no
+ * longer in the index.
  */
 export interface ZendeskAliasPointer {
   id: string;

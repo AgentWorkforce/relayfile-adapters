@@ -14,7 +14,7 @@ Webhook-ingested records wrap provider fields in an envelope with \`provider\`, 
 
 ## Indexes
 
-\`/zendesk/_index.json\` lists the resource roots whose indexes exist. It is add-only, so a root stays listed after its last record is deleted, and its index is then \`[]\`. \`/zendesk/tickets/_index.json\`, \`/zendesk/users/_index.json\` and \`/zendesk/organizations/_index.json\` list synced records, sorted by \`updated\` descending and capped at the 5,000 most recently updated per resource. Older records stay reachable through their canonical path and the \`by-*\` aliases. Ticket rows use:
+\`/zendesk/_index.json\` lists the resource roots whose indexes exist. It is add-only, so a root stays listed after its last record is deleted, and its index is then \`[]\`. \`/zendesk/tickets/_index.json\`, \`/zendesk/users/_index.json\` and \`/zendesk/organizations/_index.json\` list synced records, sorted by \`updated\` descending and capped at the 5,000 most recently updated per resource. Older records stay reachable through their canonical path, and older tickets also through their \`by-*\` aliases; users and organizations have no aliases. Ticket rows use:
 
 \`\`\`json
 { "id": "12345", "title": "Delivery rescheduled", "updated": "2026-12-01T09:30:00Z", "canonicalPath": "/zendesk/tickets/12345.json", "status": "open", "priority": "high", "assignee_id": "901", "requester_id": "902", "organization_id": "903", "tags": ["reschedule"] }
@@ -24,7 +24,7 @@ User rows add \`email\`, \`role\`, \`organization_id\` and \`active\`; organizat
 
 ## Aliases
 
-Canonical paths are \`/zendesk/<resource>/<id>.json\`. Alias files are minimal pointers such as \`{ "id": "12345", "canonicalPath": "/zendesk/tickets/12345.json", "title": "Delivery rescheduled", "status": "open" }\`: read the alias, then follow \`canonicalPath\`. They never copy the record body. Ticket pointers also carry \`status\`, \`priority\`, \`assignee_id\` and \`requester_id\` when set.
+Canonical paths are \`/zendesk/<resource>/<id>.json\`. Only tickets have aliases. Alias files are minimal pointers such as \`{ "id": "12345", "canonicalPath": "/zendesk/tickets/12345.json", "title": "Delivery rescheduled", "status": "open" }\`: read the alias, then follow \`canonicalPath\`. They never copy the record body. Ticket pointers also carry \`status\`, \`priority\`, \`assignee_id\` and \`requester_id\` when set.
 
 - By id: \`/zendesk/tickets/by-id/<id>.json\`. It repeats the canonical name on purpose: it holds the ticket's alias keys, so stale aliases are removed even for tickets past the index cap. Users and organizations have no aliases; read \`/zendesk/users/<id>.json\` or \`/zendesk/organizations/<id>.json\` directly.
 - By state: \`/zendesk/tickets/by-state/<status>/<id>.json\` (\`new\`, \`open\`, \`pending\`, \`hold\`, \`solved\`, \`closed\`, or \`unknown\` when a record has no status).

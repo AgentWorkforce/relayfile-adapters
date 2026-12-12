@@ -35,6 +35,13 @@ describe('zendesk layout prompt', () => {
     }
   });
 
+  it('documents aliases as ticket-only', () => {
+    const { content } = zendeskLayoutPromptFile();
+    assert.match(content, /Only tickets have aliases\./u);
+    assert.match(content, /users and organizations have no aliases/u);
+    assert.doesNotMatch(content, /\/zendesk\/(users|organizations)\/by-/u);
+  });
+
   it('links every writable resource schema', () => {
     const { content } = zendeskLayoutPromptFile();
     for (const resource of resources) {

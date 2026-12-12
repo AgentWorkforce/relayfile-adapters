@@ -123,7 +123,10 @@ export function zendeskResourceIndexPath(objectType: string): string {
   return `${resourceRoot(objectType)}/_index.json`;
 }
 
-/** `/zendesk/<resource>/by-id/<id>.json`: a pointer to the canonical record. */
+/**
+ * `/zendesk/<resource>/by-id/<id>.json`: a pointer to the canonical record.
+ * The emitter writes it for tickets only; users and organizations have no aliases.
+ */
 export function zendeskByIdAliasPath(objectType: string, objectId: string): string {
   return `${resourceRoot(objectType)}/by-id/${encodeZendeskPathSegment(objectId)}.json`;
 }
