@@ -32,7 +32,7 @@ Schemas and create examples live under \`/discovery/zendesk/\`.
 
 ## JSONL And Querying
 
-Zendesk does not emit JSONL in this adapter today. The \`*.json\` glob also matches create receipts and \`deleted: true\` tombstones, so the examples filter both out.
+Zendesk does not emit JSONL in this adapter today. The \`*.json\` glob also matches create receipts and \`deleted: true\` tombstones, so the \`jq\` examples filter both out; the raw \`grep\` example does not.
 
 \`\`\`bash
 ls /zendesk/tickets
