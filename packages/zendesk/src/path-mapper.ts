@@ -1,3 +1,5 @@
+import { slugifyAlias } from '@relayfile/adapter-core';
+
 export const ZENDESK_PATH_ROOT = '/zendesk';
 
 export const ZENDESK_OBJECT_TYPES = [
@@ -89,4 +91,71 @@ export function computeZendeskPath(objectType: string, objectId: string, title?:
     case 'organization':
       return zendeskOrganizationPath(normalizedId);
   }
+}
+
+/** Resource directory for each Zendesk object type. */
+export const ZENDESK_RESOURCE_DIRECTORIES: Readonly<Record<ZendeskPathObjectType, string>> = {
+  ticket: 'tickets',
+  user: 'users',
+  organization: 'organizations',
+};
+
+/** Bucket used under `by-assignee/` for tickets with no assignee. */
+export const ZENDESK_UNASSIGNED_BUCKET = 'unassigned';
+/** Bucket used under `by-priority/` for tickets with no priority set. */
+export const ZENDESK_NO_PRIORITY_BUCKET = 'no-priority';
+/** Bucket used under `by-state/` for tickets whose status is missing. */
+export const ZENDESK_UNKNOWN_STATE_BUCKET = 'unknown';
+
+function resourceRoot(objectType: string): string {
+  return `${ZENDESK_PATH_ROOT}/${ZENDESK_RESOURCE_DIRECTORIES[normalizeZendeskObjectType(objectType)]}`;
+}
+
+/** `/zendesk/_index.json`: enumerates the Zendesk resource roots. */
+export function zendeskRootIndexPath(): string {
+  return `${ZENDESK_PATH_ROOT}/_index.json`;
+}
+
+/** `/zendesk/<resource>/_index.json` for a ticket, user or organization. */
+export function zendeskResourceIndexPath(objectType: string): string {
+  return `${resourceRoot(objectType)}/_index.json`;
+}
+
+/** `/zendesk/<resource>/by-id/<id>.json`: a pointer to the canonical record. */
+export function zendeskByIdAliasPath(objectType: string, objectId: string): string {
+  return `${resourceRoot(objectType)}/by-id/${encodeZendeskPathSegment(objectId)}.json`;
+}
+
+function bucketSegment(value: string | number | null | undefined, fallback: string): string {
+  const raw = value === null || value === undefined ? '' : String(value).trim();
+  if (!raw) return fallback;
+  const slug = slugifyAlias(raw);
+  return slug === 'untitled' ? fallback : slug;
+}
+
+/** `/zendesk/tickets/by-state/<status>/<ticketId>.json`. */
+export function zendeskTicketByStateAliasPath(status: string | null | undefined, ticketId: string): string {
+  return `${ZENDESK_PATH_ROOT}/tickets/by-state/${bucketSegment(status, ZENDESK_UNKNOWN_STATE_BUCKET)}/${encodeZendeskPathSegment(ticketId)}.json`;
+}
+
+/** `/zendesk/tickets/by-assignee/<assigneeId|unassigned>/<ticketId>.json`. */
+export function zendeskTicketByAssigneeAliasPath(
+  assigneeId: string | number | null | undefined,
+  ticketId: string,
+): string {
+  return `${ZENDESK_PATH_ROOT}/tickets/by-assignee/${bucketSegment(assigneeId, ZENDESK_UNASSIGNED_BUCKET)}/${encodeZendeskPathSegment(ticketId)}.json`;
+}
+
+/**
+ * `/zendesk/tickets/by-creator/<requesterId>/<ticketId>.json`. Zendesk's
+ * requester is the person the ticket was opened for, so it is the creator
+ * bucket; tickets with no requester are not aliased here.
+ */
+export function zendeskTicketByCreatorAliasPath(requesterId: string | number, ticketId: string): string {
+  return `${ZENDESK_PATH_ROOT}/tickets/by-creator/${encodeZendeskPathSegment(String(requesterId))}/${encodeZendeskPathSegment(ticketId)}.json`;
+}
+
+/** `/zendesk/tickets/by-priority/<priority|no-priority>/<ticketId>.json`. */
+export function zendeskTicketByPriorityAliasPath(priority: string | null | undefined, ticketId: string): string {
+  return `${ZENDESK_PATH_ROOT}/tickets/by-priority/${bucketSegment(priority, ZENDESK_NO_PRIORITY_BUCKET)}/${encodeZendeskPathSegment(ticketId)}.json`;
 }

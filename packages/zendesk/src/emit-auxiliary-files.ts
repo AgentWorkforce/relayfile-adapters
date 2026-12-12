@@ -1,0 +1,399 @@
+import {
+  EMIT_AUXILIARY_JSON_CONTENT_TYPE,
+  type AuxiliaryEmitterClient,
+  type EmitAuxiliaryFilesResult,
+} from '@relayfile/adapter-core';
+
+import {
+  computeZendeskPath,
+  zendeskByIdAliasPath,
+  zendeskResourceIndexPath,
+  zendeskRootIndexPath,
+  zendeskTicketByAssigneeAliasPath,
+  zendeskTicketByCreatorAliasPath,
+  zendeskTicketByPriorityAliasPath,
+  zendeskTicketByStateAliasPath,
+  type ZendeskPathObjectType,
+} from './path-mapper.js';
+
+/**
+ * A Zendesk record as Cloud's sync hands it over: the flat provider payload
+ * (Nango stringifies `id`), optionally still carrying `_nango_metadata`, or a
+ * webhook envelope whose provider fields sit under `payload`.
+ */
+export type ZendeskAuxiliaryRecord = Record<string, unknown>;
+
+/**
+ * Each `_index.json` keeps at most this many rows: the most recently updated
+ * records. A full mirror of a large Zendesk account would otherwise rewrite an
+ * ever-growing index on every sync page (quadratic in the backfill). Records
+ * past the cap stay reachable through their canonical path and `by-*` aliases.
+ */
+export const ZENDESK_INDEX_MAX_ROWS = 5000;
+
+export interface EmitZendeskAuxiliaryFilesInput {
+  workspaceId: string;
+  tickets?: readonly ZendeskAuxiliaryRecord[];
+  users?: readonly ZendeskAuxiliaryRecord[];
+  organizations?: readonly ZendeskAuxiliaryRecord[];
+  /** Override {@link ZENDESK_INDEX_MAX_ROWS}; values below 1 are ignored. */
+  maxIndexRows?: number;
+}
+
+/** Row shape of `/zendesk/<resource>/_index.json`. */
+export interface ZendeskIndexRow {
+  id: string;
+  title: string;
+  updated: string;
+  canonicalPath: string;
+  [field: string]: unknown;
+}
+
+/**
+ * Alias files are minimal pointers for every Zendesk resource: readers follow
+ * `canonicalPath`. Ticket and user records carry customer data, so aliases
+ * never copy the record body. Ticket pointers also carry the bucket keys
+ * (`status`, `priority`, `assignee_id`, `requester_id`) so a later sync can
+ * find and remove stale aliases for a record that is no longer in the index.
+ */
+export interface ZendeskAliasPointer {
+  id: string;
+  canonicalPath: string;
+  title: string;
+  [bucketKey: string]: unknown;
+}
+
+interface CollectionSpec {
+  objectType: ZendeskPathObjectType;
+  title: (record: ZendeskAuxiliaryRecord, id: string) => string;
+  indexExtras: (record: ZendeskAuxiliaryRecord) => Record<string, unknown>;
+  /** Fields an alias path depends on; copied into every pointer. */
+  bucketKeys: readonly string[];
+  /** Alias paths for a record, derived from its index row or pointer. */
+  aliasPaths: (row: { id: string } & Record<string, unknown>) => string[];
+}
+
+const TICKET_SPEC: CollectionSpec = {
+  objectType: 'ticket',
+  title: (record, id) => readString(record.subject) ?? readString(record.raw_subject) ?? `Ticket ${id}`,
+  indexExtras: (record) =>
+    compactObject({
+      status: readString(record.status),
+      priority: readString(record.priority),
+      type: readString(record.type),
+      assignee_id: readId(record.assignee_id),
+      requester_id: readId(record.requester_id),
+      organization_id: readId(record.organization_id),
+      group_id: readId(record.group_id),
+      tags: readStringArray(record.tags),
+    }),
+  bucketKeys: ['status', 'priority', 'assignee_id', 'requester_id'],
+  aliasPaths: (row) => {
+    const paths = [
+      zendeskByIdAliasPath('ticket', row.id),
+      zendeskTicketByStateAliasPath(asString(row.status), row.id),
+      zendeskTicketByAssigneeAliasPath(asString(row.assignee_id), row.id),
+      zendeskTicketByPriorityAliasPath(asString(row.priority), row.id),
+    ];
+    const requesterId = asString(row.requester_id);
+    if (requesterId) paths.push(zendeskTicketByCreatorAliasPath(requesterId, row.id));
+    return paths;
+  },
+};
+
+const USER_SPEC: CollectionSpec = {
+  objectType: 'user',
+  title: (record, id) => readString(record.name) ?? readString(record.email) ?? `User ${id}`,
+  indexExtras: (record) =>
+    compactObject({
+      email: readString(record.email),
+      role: readString(record.role),
+      organization_id: readId(record.organization_id),
+      active: typeof record.active === 'boolean' ? record.active : undefined,
+    }),
+  bucketKeys: [],
+  aliasPaths: (row) => [zendeskByIdAliasPath('user', row.id)],
+};
+
+const ORGANIZATION_SPEC: CollectionSpec = {
+  objectType: 'organization',
+  title: (record, id) => readString(record.name) ?? `Organization ${id}`,
+  indexExtras: (record) => compactObject({ domain_names: readStringArray(record.domain_names) }),
+  bucketKeys: [],
+  aliasPaths: (row) => [zendeskByIdAliasPath('organization', row.id)],
+};
+
+/**
+ * Emit the Zendesk `_index.json` files and `by-*` pointer aliases for a sync
+ * batch. Canonical records are written by the caller; this only maintains the
+ * auxiliary tree around them.
+ *
+ * Each index is read, merged with the batch, rewritten sorted by `updated`
+ * descending, and capped at {@link ZENDESK_INDEX_MAX_ROWS} rows. When a ticket's status, assignee, requester or priority changes,
+ * the alias under the old bucket is removed. A deleted record (`_deleted: true`
+ * or Nango `last_action: DELETED`) drops its index row and aliases.
+ */
+export async function emitZendeskAuxiliaryFiles(
+  client: AuxiliaryEmitterClient,
+  input: EmitZendeskAuxiliaryFilesInput,
+): Promise<EmitAuxiliaryFilesResult> {
+  const aggregate: EmitAuxiliaryFilesResult = { written: 0, deleted: 0, errors: [] };
+
+  await safeWrite(
+    client,
+    input.workspaceId,
+    zendeskRootIndexPath(),
+    `${JSON.stringify(
+      [
+        { id: 'tickets', title: 'Tickets', canonicalPath: zendeskResourceIndexPath('ticket') },
+        { id: 'users', title: 'Users', canonicalPath: zendeskResourceIndexPath('user') },
+        { id: 'organizations', title: 'Organizations', canonicalPath: zendeskResourceIndexPath('organization') },
+      ],
+      null,
+      2,
+    )}\n`,
+    aggregate,
+  );
+
+  const maxRows =
+    typeof input.maxIndexRows === 'number' && input.maxIndexRows >= 1
+      ? Math.floor(input.maxIndexRows)
+      : ZENDESK_INDEX_MAX_ROWS;
+  await emitCollection(client, input.workspaceId, TICKET_SPEC, input.tickets ?? [], maxRows, aggregate);
+  await emitCollection(client, input.workspaceId, USER_SPEC, input.users ?? [], maxRows, aggregate);
+  await emitCollection(client, input.workspaceId, ORGANIZATION_SPEC, input.organizations ?? [], maxRows, aggregate);
+
+  return aggregate;
+}
+
+/** Build the index row for one record, or `null` when it has no usable id. */
+export function zendeskIndexRow(
+  objectType: ZendeskPathObjectType,
+  record: ZendeskAuxiliaryRecord,
+  fallbackUpdated?: string,
+): ZendeskIndexRow | null {
+  const spec = specFor(objectType);
+  const fields = unwrap(record);
+  const id = readId(fields.id) ?? readId(record.objectId);
+  if (!id) return null;
+  return {
+    id,
+    title: spec.title(fields, id),
+    updated:
+      readString(fields.updated_at) ??
+      readString(fields.created_at) ??
+      fallbackUpdated ??
+      new Date().toISOString(),
+    canonicalPath: computeZendeskPath(objectType, id),
+    ...spec.indexExtras(fields),
+  };
+}
+
+/** Every alias path the emitter writes for an index row. */
+export function zendeskAliasPaths(objectType: ZendeskPathObjectType, row: ZendeskIndexRow): string[] {
+  return specFor(objectType).aliasPaths(row);
+}
+
+function specFor(objectType: ZendeskPathObjectType): CollectionSpec {
+  switch (objectType) {
+    case 'ticket':
+      return TICKET_SPEC;
+    case 'user':
+      return USER_SPEC;
+    case 'organization':
+      return ORGANIZATION_SPEC;
+  }
+}
+
+async function emitCollection(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  spec: CollectionSpec,
+  records: readonly ZendeskAuxiliaryRecord[],
+  maxRows: number,
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<void> {
+  if (records.length === 0) return;
+  const indexPath = zendeskResourceIndexPath(spec.objectType);
+  const existingRows = await readIndex(client, workspaceId, indexPath, aggregate);
+  const rows = new Map(existingRows.map((row) => [row.id, row]));
+
+  for (const record of records) {
+    const fields = unwrap(record);
+    const id = readId(fields.id) ?? readId(record.objectId);
+    if (!id) continue;
+
+    const anchorPath = zendeskByIdAliasPath(spec.objectType, id);
+    // The index row is the cheap source of the prior alias keys. A record
+    // past the index cap (or lost to a concurrent index write) falls back to
+    // its by-id pointer, which carries the same keys.
+    const prior: ({ id: string } & Record<string, unknown>) | null =
+      rows.get(id) ?? (await readPointer(client, workspaceId, anchorPath, aggregate));
+    const previousAliases = prior ? spec.aliasPaths({ ...prior, id }) : [];
+
+    if (isDeleted(record)) {
+      rows.delete(id);
+      for (const alias of new Set([anchorPath, ...previousAliases])) {
+        await safeDelete(client, workspaceId, alias, aggregate);
+      }
+      continue;
+    }
+
+    const row = zendeskIndexRow(spec.objectType, record, asString(prior?.updated));
+    if (!row) continue;
+    rows.set(id, row);
+
+    const currentAliases = new Set(spec.aliasPaths(row));
+    for (const stale of previousAliases) {
+      if (!currentAliases.has(stale)) {
+        await safeDelete(client, workspaceId, stale, aggregate);
+      }
+    }
+
+    const pointer: ZendeskAliasPointer = {
+      id: row.id,
+      canonicalPath: row.canonicalPath,
+      title: row.title,
+      ...compactObject(Object.fromEntries(spec.bucketKeys.map((key) => [key, row[key]]))),
+    };
+    const body = `${JSON.stringify(pointer, null, 2)}\n`;
+    for (const alias of currentAliases) {
+      await safeWrite(client, workspaceId, alias, body, aggregate);
+    }
+  }
+
+  const sorted = [...rows.values()]
+    .sort((left, right) => right.updated.localeCompare(left.updated) || left.id.localeCompare(right.id))
+    .slice(0, maxRows);
+  await safeWrite(client, workspaceId, indexPath, `${JSON.stringify(sorted, null, 2)}\n`, aggregate);
+}
+
+async function readPointer(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  path: string,
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<({ id: string } & Record<string, unknown>) | null> {
+  if (!client.readFile) return null;
+  try {
+    const existing = await client.readFile({ workspaceId, path });
+    if (!existing) return null;
+    const parsed = JSON.parse(existing.content) as unknown;
+    return isRecord(parsed) && typeof parsed.id === 'string' ? (parsed as { id: string } & Record<string, unknown>) : null;
+  } catch (error) {
+    if (readStatus(error) === 404) return null;
+    aggregate.errors.push({ path, error: String(error) });
+    return null;
+  }
+}
+
+async function readIndex(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  path: string,
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<ZendeskIndexRow[]> {
+  if (!client.readFile) return [];
+  try {
+    const existing = await client.readFile({ workspaceId, path });
+    if (!existing) return [];
+    const parsed = JSON.parse(existing.content) as unknown;
+    return Array.isArray(parsed) ? parsed.filter(isIndexRow) : [];
+  } catch (error) {
+    if (readStatus(error) === 404) return [];
+    aggregate.errors.push({ path, error: String(error) });
+    return [];
+  }
+}
+
+async function safeWrite(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  path: string,
+  content: string,
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<void> {
+  try {
+    await client.writeFile({ workspaceId, path, content, contentType: EMIT_AUXILIARY_JSON_CONTENT_TYPE });
+    aggregate.written += 1;
+  } catch (error) {
+    aggregate.errors.push({ path, error: String(error) });
+  }
+}
+
+async function safeDelete(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  path: string,
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<void> {
+  if (!client.deleteFile) {
+    aggregate.errors.push({ path, error: 'deleteFile not supported by client' });
+    return;
+  }
+  try {
+    await client.deleteFile({ workspaceId, path });
+    aggregate.deleted += 1;
+  } catch (error) {
+    if (readStatus(error) === 404) {
+      aggregate.deleted += 1;
+    } else {
+      aggregate.errors.push({ path, error: String(error) });
+    }
+  }
+}
+
+function unwrap(record: ZendeskAuxiliaryRecord): ZendeskAuxiliaryRecord {
+  return isRecord(record.payload) && 'objectType' in record ? record.payload : record;
+}
+
+function isDeleted(record: ZendeskAuxiliaryRecord): boolean {
+  if (record._deleted === true || record.deleted === true) return true;
+  const metadata = record._nango_metadata;
+  if (!isRecord(metadata)) return false;
+  const lastAction = typeof metadata.last_action === 'string' ? metadata.last_action.toLowerCase() : '';
+  return lastAction === 'deleted' || typeof metadata.deleted_at === 'string';
+}
+
+function readId(value: unknown): string | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return readString(value);
+}
+
+function readString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function asString(value: unknown): string | undefined {
+  return readId(value);
+}
+
+function readStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const strings = value.filter((entry): entry is string => typeof entry === 'string');
+  return strings.length > 0 ? strings : undefined;
+}
+
+function compactObject(value: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isIndexRow(value: unknown): value is ZendeskIndexRow {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.updated === 'string' &&
+    typeof value.canonicalPath === 'string'
+  );
+}
+
+function readStatus(error: unknown): number | undefined {
+  return isRecord(error) && typeof error.status === 'number' ? error.status : undefined;
+}

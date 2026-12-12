@@ -7,6 +7,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 ### Added
 
 - `@relayfile/adapter-zendesk` adds `zendeskLayoutPromptFile()`, which returns a provider-specific `/zendesk/LAYOUT.md` descriptor (tree, envelope, writeback drafts and receipts, querying examples) for callers to register; the adapter does not write it to mounts itself. Exported from the root and `./layout-prompt`.
+- `@relayfile/adapter-zendesk` adds `emitZendeskAuxiliaryFiles()` for sync callers. It writes `/zendesk/_index.json`, a `_index.json` for tickets, users and organizations (each row has `canonicalPath`; rows are sorted by `updated` descending and capped at the 5,000 most recently updated, `ZENDESK_INDEX_MAX_ROWS`), and pointer aliases at `by-id` for all three. Tickets also get `by-state`, `by-assignee`, `by-creator` (requester) and `by-priority` aliases. Ticket pointers carry their bucket keys, so when a ticket changes bucket or is deleted its old aliases are removed, even for tickets past the index cap. The adapter also adds index and alias path-mapper helpers, a `layoutManifest`, and a `support` row in the digest category matrix. `/zendesk/LAYOUT.md` now documents the indexes and aliases and links each writeback `.schema.json`. Cloud must call the emitter from Zendesk sync and resync to backfill indexes.
 
 ### Removed
 

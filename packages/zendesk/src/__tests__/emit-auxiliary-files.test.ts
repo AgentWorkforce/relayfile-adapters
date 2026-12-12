@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import type { AuxiliaryEmitterClient } from '@relayfile/adapter-core';
+
+import { ZENDESK_INDEX_MAX_ROWS, emitZendeskAuxiliaryFiles } from '../emit-auxiliary-files.js';
+import {
+  computeZendeskPath,
+  zendeskByIdAliasPath,
+  zendeskResourceIndexPath,
+  zendeskRootIndexPath,
+  zendeskTicketByAssigneeAliasPath,
+  zendeskTicketByCreatorAliasPath,
+  zendeskTicketByPriorityAliasPath,
+  zendeskTicketByStateAliasPath,
+} from '../path-mapper.js';
+
+const WORKSPACE = 'ws_test';
+
+function memoryClient(): AuxiliaryEmitterClient & { files: Map<string, string>; deletes: string[] } {
+  const files = new Map<string, string>();
+  const deletes: string[] = [];
+  return {
+    files,
+    deletes,
+    async writeFile({ path, content }) {
+      files.set(path, content);
+    },
+    async deleteFile({ path }) {
+      deletes.push(path);
+      files.delete(path);
+    },
+    async readFile({ path }) {
+      const content = files.get(path);
+      return content === undefined ? null : { content };
+    },
+  };
+}
+
+function readJson<T = unknown>(client: { files: Map<string, string> }, path: string): T {
+  const content = client.files.get(path);
+  assert.ok(content, `expected ${path} to exist`);
+  return JSON.parse(content) as T;
+}
+
+const ticket = (overrides: Record<string, unknown> = {}) => ({
+  id: '101',
+  subject: 'Delivery rescheduled',
+  status: 'open',
+  priority: 'high',
+  assignee_id: 901,
+  requester_id: 902,
+  organization_id: 903,
+  tags: ['reschedule'],
+  updated_at: '2026-12-01T09:30:00Z',
+  ...overrides,
+});
+
+describe('zendesk path-mapper alias helpers', () => {
+  it('round-trips a canonical id through by-id and the grouped aliases', () => {
+    for (const [type, dir] of [['ticket', 'tickets'], ['user', 'users'], ['organization', 'organizations']] as const) {
+      const alias = zendeskByIdAliasPath(type, '42');
+      assert.equal(alias, `/zendesk/${dir}/by-id/42.json`);
+      const parsedId = alias.split('/').pop()!.replace(/\.json$/u, '');
+      assert.equal(computeZendeskPath(type, parsedId), `/zendesk/${dir}/42.json`);
+      assert.equal(zendeskResourceIndexPath(type), `/zendesk/${dir}/_index.json`);
+    }
+    assert.equal(zendeskRootIndexPath(), '/zendesk/_index.json');
+  });
+
+  it('slugifies bucket values the slugifier collapses', () => {
+    assert.equal(zendeskTicketByStateAliasPath('On Hold!', '7'), '/zendesk/tickets/by-state/on-hold/7.json');
+    assert.equal(zendeskTicketByPriorityAliasPath('URGENT', '7'), '/zendesk/tickets/by-priority/urgent/7.json');
+    assert.equal(zendeskTicketByAssigneeAliasPath(901, '7'), '/zendesk/tickets/by-assignee/901/7.json');
+    assert.equal(zendeskTicketByCreatorAliasPath('902', '7'), '/zendesk/tickets/by-creator/902/7.json');
+  });
+
+  it('falls back to named buckets for empty or missing values', () => {
+    assert.equal(zendeskTicketByStateAliasPath(undefined, '7'), '/zendesk/tickets/by-state/unknown/7.json');
+    assert.equal(zendeskTicketByStateAliasPath('  ', '7'), '/zendesk/tickets/by-state/unknown/7.json');
+    assert.equal(zendeskTicketByAssigneeAliasPath(null, '7'), '/zendesk/tickets/by-assignee/unassigned/7.json');
+    assert.equal(zendeskTicketByPriorityAliasPath(null, '7'), '/zendesk/tickets/by-priority/no-priority/7.json');
+    assert.equal(zendeskTicketByPriorityAliasPath('***', '7'), '/zendesk/tickets/by-priority/no-priority/7.json');
+  });
+});
+
+describe('emitZendeskAuxiliaryFiles', () => {
+  it('writes the root index, resource indexes and pointer aliases', async () => {
+    const client = memoryClient();
+    const result = await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [ticket()],
+      users: [{ id: '902', name: 'Buyer', email: 'buyer@example.com', role: 'end-user', updated_at: '2026-11-30T00:00:00Z' }],
+      organizations: [{ id: 903, name: 'Retailer', domain_names: ['retailer.example'], updated_at: '2026-11-01T00:00:00Z' }],
+    });
+    assert.deepEqual(result.errors, []);
+
+    const root = readJson<Array<{ id: string; canonicalPath: string }>>(client, '/zendesk/_index.json');
+    assert.deepEqual(root.map((row) => row.canonicalPath), [
+      '/zendesk/tickets/_index.json',
+      '/zendesk/users/_index.json',
+      '/zendesk/organizations/_index.json',
+    ]);
+
+    const tickets = readJson<Array<Record<string, unknown>>>(client, '/zendesk/tickets/_index.json');
+    assert.deepEqual(tickets, [
+      {
+        id: '101',
+        title: 'Delivery rescheduled',
+        updated: '2026-12-01T09:30:00Z',
+        canonicalPath: '/zendesk/tickets/101.json',
+        status: 'open',
+        priority: 'high',
+        assignee_id: '901',
+        requester_id: '902',
+        organization_id: '903',
+        tags: ['reschedule'],
+      },
+    ]);
+
+    const users = readJson<Array<Record<string, unknown>>>(client, '/zendesk/users/_index.json');
+    assert.equal(users[0]?.email, 'buyer@example.com');
+    assert.equal(users[0]?.canonicalPath, '/zendesk/users/902.json');
+    const orgs = readJson<Array<Record<string, unknown>>>(client, '/zendesk/organizations/_index.json');
+    assert.equal(orgs[0]?.id, '903', 'numeric ids are stringified');
+
+    const pointer = {
+      id: '101',
+      canonicalPath: '/zendesk/tickets/101.json',
+      title: 'Delivery rescheduled',
+      status: 'open',
+      priority: 'high',
+      assignee_id: '901',
+      requester_id: '902',
+    };
+    for (const alias of [
+      '/zendesk/tickets/by-id/101.json',
+      '/zendesk/tickets/by-state/open/101.json',
+      '/zendesk/tickets/by-assignee/901/101.json',
+      '/zendesk/tickets/by-creator/902/101.json',
+      '/zendesk/tickets/by-priority/high/101.json',
+    ]) {
+      assert.deepEqual(readJson(client, alias), pointer, alias);
+    }
+    assert.deepEqual(readJson(client, '/zendesk/users/by-id/902.json'), {
+      id: '902',
+      canonicalPath: '/zendesk/users/902.json',
+      title: 'Buyer',
+    });
+  });
+
+  it('gives tickets with colliding subjects distinct, deterministic pointer aliases', async () => {
+    const run = async () => {
+      const client = memoryClient();
+      await emitZendeskAuxiliaryFiles(client, {
+        workspaceId: WORKSPACE,
+        tickets: [ticket({ id: '1', subject: 'Same' }), ticket({ id: '2', subject: 'Same' })],
+      });
+      return client;
+    };
+    const first = await run();
+    const second = await run();
+    const one = readJson<{ canonicalPath: string }>(first, '/zendesk/tickets/by-state/open/1.json');
+    const two = readJson<{ canonicalPath: string }>(first, '/zendesk/tickets/by-state/open/2.json');
+    assert.notEqual(one.canonicalPath, two.canonicalPath);
+    assert.deepEqual([...first.files.keys()].sort(), [...second.files.keys()].sort());
+  });
+
+  it('sorts index rows by updated descending and merges with the existing index', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [ticket({ id: '1', updated_at: '2026-01-01T00:00:00Z' })],
+    });
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [ticket({ id: '2', updated_at: '2026-03-01T00:00:00Z' })],
+    });
+    const rows = readJson<Array<{ id: string }>>(client, '/zendesk/tickets/_index.json');
+    assert.deepEqual(rows.map((row) => row.id), ['2', '1']);
+  });
+
+  it('moves aliases when a ticket changes state, assignee, requester or priority', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [ticket({ status: 'solved', assignee_id: null, requester_id: 999, priority: null })],
+    });
+
+    for (const stale of [
+      '/zendesk/tickets/by-state/open/101.json',
+      '/zendesk/tickets/by-assignee/901/101.json',
+      '/zendesk/tickets/by-creator/902/101.json',
+      '/zendesk/tickets/by-priority/high/101.json',
+    ]) {
+      assert.equal(client.files.has(stale), false, `expected ${stale} removed`);
+    }
+    for (const current of [
+      '/zendesk/tickets/by-state/solved/101.json',
+      '/zendesk/tickets/by-assignee/unassigned/101.json',
+      '/zendesk/tickets/by-creator/999/101.json',
+      '/zendesk/tickets/by-priority/no-priority/101.json',
+      '/zendesk/tickets/by-id/101.json',
+    ]) {
+      assert.ok(client.files.has(current), `expected ${current}`);
+    }
+  });
+
+  it('drops the index row and every alias for a deleted record', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket(), ticket({ id: '102' })] });
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [{ id: '101', _nango_metadata: { last_action: 'DELETED' } }],
+    });
+
+    const rows = readJson<Array<{ id: string }>>(client, '/zendesk/tickets/_index.json');
+    assert.deepEqual(rows.map((row) => row.id), ['102']);
+    const remaining = [...client.files.keys()].filter((path) => path.endsWith('/101.json'));
+    assert.deepEqual(remaining, []);
+    assert.ok(client.files.has('/zendesk/tickets/by-state/open/102.json'));
+  });
+
+  it('only touches index and alias paths, never a canonical record', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [ticket(), { id: '101', _deleted: true }],
+      users: [{ id: '5', name: 'U' }],
+    });
+    for (const path of [...client.files.keys(), ...client.deletes]) {
+      assert.match(path, /\/(?:_index\.json|by-[a-z]+\/.+\.json)$/u, path);
+    }
+  });
+
+  it('reads the provider fields from a webhook envelope', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [{ provider: 'zendesk', objectType: 'ticket', objectId: '55', deleted: false, payload: ticket({ id: 55 }) }],
+    });
+    assert.ok(client.files.has('/zendesk/tickets/by-id/55.json'));
+  });
+
+  it('caps each index at the most recently updated rows', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      maxIndexRows: 2,
+      tickets: [
+        ticket({ id: '1', updated_at: '2026-01-01T00:00:00Z' }),
+        ticket({ id: '2', updated_at: '2026-02-01T00:00:00Z' }),
+        ticket({ id: '3', updated_at: '2026-03-01T00:00:00Z' }),
+      ],
+    });
+    const rows = readJson<Array<{ id: string }>>(client, '/zendesk/tickets/_index.json');
+    assert.deepEqual(rows.map((row) => row.id), ['3', '2']);
+    assert.ok(client.files.has('/zendesk/tickets/by-id/1.json'), 'capped records keep their aliases');
+    assert.equal(ZENDESK_INDEX_MAX_ROWS, 5000);
+  });
+
+  it('removes stale aliases for a record past the index cap using its by-id pointer', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      maxIndexRows: 1,
+      tickets: [
+        ticket({ id: '1', updated_at: '2026-01-01T00:00:00Z' }),
+        ticket({ id: '2', updated_at: '2026-02-01T00:00:00Z' }),
+      ],
+    });
+    // Ticket 1 is no longer in the index; it moves to solved with an older updated_at.
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      maxIndexRows: 1,
+      tickets: [ticket({ id: '1', status: 'solved', updated_at: '2026-01-02T00:00:00Z' })],
+    });
+    assert.equal(client.files.has('/zendesk/tickets/by-state/open/1.json'), false);
+    assert.ok(client.files.has('/zendesk/tickets/by-state/solved/1.json'));
+
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      maxIndexRows: 1,
+      tickets: [{ id: '1', _deleted: true }],
+    });
+    assert.deepEqual([...client.files.keys()].filter((path) => path.endsWith('/1.json')), []);
+  });
+
+  it('reports write failures without throwing', async () => {
+    const client = memoryClient();
+    client.writeFile = async ({ path }) => {
+      if (path.includes('by-state')) throw Object.assign(new Error('boom'), { status: 500 });
+    };
+    const result = await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    assert.deepEqual(result.errors.map((error) => error.path), ['/zendesk/tickets/by-state/open/101.json']);
+  });
+});

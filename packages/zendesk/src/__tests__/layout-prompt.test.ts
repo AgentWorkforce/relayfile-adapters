@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { ZENDESK_LAYOUT_PROMPT, zendeskLayoutPromptFile } from '../layout-prompt.js';
+import { resources } from '../resources.js';
 
 describe('zendesk layout prompt', () => {
   it('emits the integration layout guide at the zendesk root', () => {
@@ -22,10 +23,21 @@ describe('zendesk layout prompt', () => {
     assert.match(content, /\bls\b/u);
     assert.match(content, /_index\.json/u);
     assert.match(content, /\bjq\b/u);
-    // No by-* subtrees ship today; the guide must say so rather than invent one.
-    assert.match(content, /no `by-\*` subtrees/u);
+    for (const subtree of ['by-id', 'by-state', 'by-assignee', 'by-creator', 'by-priority']) {
+      assert.ok(content.includes(`/zendesk/tickets/${subtree}/`), `expected ${subtree}`);
+    }
+    for (const index of ['/zendesk/_index.json', '/zendesk/tickets/_index.json', '/zendesk/users/_index.json', '/zendesk/organizations/_index.json']) {
+      assert.ok(content.includes(index), `expected ${index}`);
+    }
     for (const path of ['/zendesk/tickets/', '/zendesk/users/', '/zendesk/organizations/', '/comments/']) {
       assert.ok(content.includes(path), `expected ${path}`);
+    }
+  });
+
+  it('links every writable resource schema', () => {
+    const { content } = zendeskLayoutPromptFile();
+    for (const resource of resources) {
+      assert.ok(content.includes(`/${resource.schema}`), `expected /${resource.schema}`);
     }
   });
 
