@@ -4,6 +4,10 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Added
+
+- `@relayfile/adapter-zendesk`: `zendeskLayoutPromptFile()` emits a provider-specific `/zendesk/LAYOUT.md` (tree, writeback drafts and receipts, querying examples), exported from the root and `./layout-prompt`.
+
 ## [adapters-r188] - 2026-12-11
 
 ### Published packages
