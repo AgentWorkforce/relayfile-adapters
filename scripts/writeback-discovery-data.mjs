@@ -687,8 +687,7 @@ export const adapters = [
     overview:
       'The Zendesk adapter exposes tickets, users, and organizations under `/zendesk`, with writeback routes for creating, updating, and deleting tickets and users, and for creating ticket comments.',
     readPaths: [
-      ['/zendesk/tickets/<ticketId>.json', 'Ticket records.'],
-      ['/zendesk/tickets/<ticketId>/comments/<commentId>.json', 'Ticket comment records.'],
+      ['/zendesk/tickets/<ticketId>.json', 'Ticket records. Comments are embedded in the ticket\'s `comments` array when the source payload carries them; no per-comment files are written.'],
       ['/zendesk/users/<userId>.json', 'User records.'],
       ['/zendesk/organizations/<organizationId>.json', 'Organization records.'],
     ],

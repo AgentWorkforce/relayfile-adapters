@@ -5,7 +5,7 @@ Always run \`ls\` before constructing a path. Zendesk records use the provider's
 ## Tree
 
 \`/zendesk/LAYOUT.md\` is this guide.
-\`/zendesk/tickets/<ticketId>.json\` is the canonical ticket record. Its comments are embedded in the ticket's \`comments\` array; ingestion writes no per-comment files.
+\`/zendesk/tickets/<ticketId>.json\` is the canonical ticket record. Its comments are embedded in the ticket's \`comments\` array when the source payload carries them; ingestion writes no per-comment files.
 \`/zendesk/tickets/<ticketId>/comments/\` is a write-only create target for public replies and internal notes.
 \`/zendesk/users/<userId>.json\` is the canonical user record.
 \`/zendesk/organizations/<organizationId>.json\` is the canonical organization record.
@@ -25,19 +25,19 @@ None today: there are no \`by-*\` subtrees. Canonical paths are \`/zendesk/<reso
 - Create a ticket: write JSON to a non-canonical filename such as \`/zendesk/tickets/reschedule-TEST-1.json\`:
   \`{ "subject": "Delivery rescheduled", "requester": { "email": "buyer@example.com", "name": "Buyer" }, "comment": { "body": "Your delivery moved to Dec 15.", "public": true }, "tags": ["reschedule"] }\`.
   The draft is rewritten as a receipt such as \`{ "created": "12345", "path": "/zendesk/tickets/12345.json", "url": "https://example.zendesk.com/agent/tickets/12345" }\`.
-- Update a ticket or user: write mutable fields to \`/zendesk/<resource>/<id>.json\`. Delete: \`rm\` it.
+- Update a ticket or user: write only the fields you are changing, such as \`{ "status": "solved" }\`, to \`/zendesk/<resource>/<id>.json\`. Writing back the whole synced record is rejected because \`id\`, \`url\` and \`_webhook\` are read-only. Delete: \`rm\` it.
 - Reply on a ticket: write \`{ "body": "Thanks, we are on it.", "public": true }\` to a non-numeric filename such as \`/zendesk/tickets/12345/comments/reply-draft.json\`. A numeric filename is treated as an update, which comments do not support.
 
 Schemas and create examples live under \`/discovery/zendesk/\`.
 
 ## JSONL And Querying
 
-Zendesk does not emit JSONL in this adapter today.
+Zendesk does not emit JSONL in this adapter today. The \`*.json\` glob also matches create receipts and \`deleted: true\` tombstones, so the examples filter both out.
 
 \`\`\`bash
 ls /zendesk/tickets
-jq '(.payload // .) | {id, subject, status}' /zendesk/tickets/*.json
-jq -r '(.payload // .) | select(.status == "open") | .id' /zendesk/tickets/*.json
+jq 'select(.deleted != true and .created == null) | (.payload // .) | {id, subject, status}' /zendesk/tickets/*.json
+jq -r 'select(.deleted != true) | (.payload // .) | select(.status == "open") | .id' /zendesk/tickets/*.json
 jq '(.payload // .).comments // [] | length' /zendesk/tickets/12345.json
 grep -l '"reschedule"' /zendesk/tickets/*.json
 \`\`\`
