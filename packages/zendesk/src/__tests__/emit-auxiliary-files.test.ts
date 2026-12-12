@@ -6,6 +6,7 @@ import type { AuxiliaryEmitterClient } from '@relayfile/adapter-core';
 import { ZENDESK_INDEX_MAX_ROWS, emitZendeskAuxiliaryFiles } from '../emit-auxiliary-files.js';
 import {
   computeZendeskPath,
+  normalizeNangoZendeskModel,
   zendeskByIdAliasPath,
   zendeskResourceIndexPath,
   zendeskRootIndexPath,
@@ -73,6 +74,15 @@ describe('zendesk path-mapper alias helpers', () => {
     assert.equal(zendeskTicketByPriorityAliasPath('URGENT', '7'), '/zendesk/tickets/by-priority/urgent/7.json');
     assert.equal(zendeskTicketByAssigneeAliasPath(901, '7'), '/zendesk/tickets/by-assignee/901/7.json');
     assert.equal(zendeskTicketByCreatorAliasPath('902', '7'), '/zendesk/tickets/by-creator/902/7.json');
+  });
+
+  it('rejects inherited object keys instead of emitting /zendesk/undefined paths', () => {
+    for (const key of ['toString', '__proto__', 'constructor', 'hasOwnProperty']) {
+      assert.throws(() => zendeskByIdAliasPath(key, '1'), /Unsupported Zendesk object type/u, key);
+      assert.throws(() => zendeskResourceIndexPath(key), /Unsupported Zendesk object type/u, key);
+      assert.throws(() => computeZendeskPath(key, '1'), /Unsupported Zendesk object type/u, key);
+      assert.throws(() => normalizeNangoZendeskModel(key), /Unsupported Zendesk object type/u, key);
+    }
   });
 
   it('falls back to named buckets for empty or missing values', () => {

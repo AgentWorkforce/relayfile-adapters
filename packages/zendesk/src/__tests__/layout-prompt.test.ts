@@ -23,6 +23,7 @@ describe('zendesk layout prompt', () => {
     assert.match(content, /\bls\b/u);
     assert.match(content, /_index\.json/u);
     assert.match(content, /\bjq\b/u);
+    assert.match(content, /`unknown` when a record has no status/u);
     for (const subtree of ['by-id', 'by-state', 'by-assignee', 'by-creator', 'by-priority']) {
       assert.ok(content.includes(`/zendesk/tickets/${subtree}/`), `expected ${subtree}`);
     }

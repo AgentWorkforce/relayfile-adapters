@@ -46,7 +46,9 @@ function titleSegmentWithId(_title: string | undefined, id: string): string {
 
 export function normalizeZendeskObjectType(objectType: string): ZendeskPathObjectType {
   const normalized = objectType.trim().toLowerCase();
-  const mapped = OBJECT_TYPE_ALIASES[normalized];
+  // Own keys only: an inherited key such as `toString` or `__proto__` must be
+  // rejected, not resolved to a prototype member.
+  const mapped = Object.hasOwn(OBJECT_TYPE_ALIASES, normalized) ? OBJECT_TYPE_ALIASES[normalized] : undefined;
   if (!mapped) {
     throw new Error(`Unsupported Zendesk object type: ${objectType}`);
   }
@@ -62,7 +64,7 @@ export function tryNormalizeZendeskObjectType(objectType: string): ZendeskPathOb
 }
 
 export function normalizeNangoZendeskModel(model: string): ZendeskPathObjectType {
-  const direct = NANGO_MODEL_MAP[model];
+  const direct = Object.hasOwn(NANGO_MODEL_MAP, model) ? NANGO_MODEL_MAP[model] : undefined;
   if (direct) return direct;
   return normalizeZendeskObjectType(model);
 }
