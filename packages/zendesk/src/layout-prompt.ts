@@ -26,7 +26,7 @@ None today: there are no \`by-*\` subtrees. Canonical paths are \`/zendesk/<reso
   \`{ "subject": "Delivery rescheduled", "requester": { "email": "buyer@example.com", "name": "Buyer" }, "comment": { "body": "Your delivery moved to Dec 15.", "public": true }, "tags": ["reschedule"] }\`.
   The draft is rewritten in place as a receipt such as \`{ "created": 12345, "id": "12345", "externalId": "12345", "path": "/zendesk/tickets/reschedule-TEST-1.json", "url": "https://example.zendesk.com/agent/tickets/12345" }\`. \`path\` is the draft's own path; the canonical record lands at \`/zendesk/tickets/<created>.json\` once sync or a webhook delivers it.
 - Update a ticket or user: write only the fields you are changing, such as \`{ "status": "solved" }\`, to \`/zendesk/<resource>/<id>.json\`. Writing back the whole synced record is rejected because \`id\`, \`url\` and \`_webhook\` are read-only.
-- Deletes are disabled. \`rm\` of a ticket, user or organization file never deletes it in Zendesk: the writeback fails permanently, and the file stays missing from the mount until the record next changes or the provider is resynced. To retire a ticket, set its status, for example \`{ "status": "closed" }\`.
+- Deletes are disabled. \`rm\` of a ticket, user or organization file never deletes it in Zendesk: the delete is refused and nothing is sent to Zendesk. To retire a ticket, set its status, for example \`{ "status": "closed" }\`.
 - Reply on a ticket: write \`{ "body": "Thanks, we are on it.", "public": true }\` to a non-numeric filename such as \`/zendesk/tickets/12345/comments/reply-draft.json\`. A numeric filename is treated as an update, which comments do not support.
 
 Schemas and create examples live under \`/discovery/zendesk/\`.

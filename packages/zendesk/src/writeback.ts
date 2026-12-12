@@ -72,7 +72,7 @@ export function resolveDeleteRequest(path: string): ZendeskWritebackRequest {
   if (/^\/zendesk\/(?:tickets|users|organizations)\/\d+\.json$/.test(normalized)) {
     throw new Error(
       `Zendesk delete writeback is disabled: removing ${path} does not delete the record in Zendesk. `
-        + 'Update the record instead (for example set a ticket status to closed).',
+        + 'Update the record instead (for example set a ticket status to closed, or deactivate a user in Zendesk).',
     );
   }
   throw new Error(`No Zendesk delete writeback rule matched ${path}`);

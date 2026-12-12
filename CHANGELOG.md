@@ -10,7 +10,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Removed
 
-- `@relayfile/adapter-zendesk` disables delete writeback for tickets, users and organizations. Sync now mirrors the whole Zendesk account, so `rm` of a mirrored file must never delete a customer record: `resolveDeleteRequest` throws for canonical ids, `resources` no longer advertises `delete`, and dispatchers record a permanent failure without calling Zendesk. Retire tickets with a status update instead.
+- `@relayfile/adapter-zendesk` disables delete writeback for tickets, users and organizations. Sync now mirrors the whole Zendesk account, so `rm` of a mirrored file must never delete a customer record: `resolveDeleteRequest` throws for canonical ids and `resources` no longer advertises `delete`. Consumers must bump to this version for the adapter guard to apply (relayfile-cloud also refuses Zendesk deletes at path eligibility). Retire tickets with a status update instead.
 
 ## [adapters-r188] - 2026-12-11
 
