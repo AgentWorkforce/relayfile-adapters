@@ -139,29 +139,21 @@ export async function emitZendeskAuxiliaryFiles(
 ): Promise<EmitAuxiliaryFilesResult> {
   const aggregate: EmitAuxiliaryFilesResult = { written: 0, deleted: 0, errors: [] };
 
-  await safeWrite(
-    client,
-    input.workspaceId,
-    zendeskRootIndexPath(),
-    `${JSON.stringify(
-      [
-        { id: 'tickets', title: 'Tickets', canonicalPath: zendeskResourceIndexPath('ticket') },
-        { id: 'users', title: 'Users', canonicalPath: zendeskResourceIndexPath('user') },
-        { id: 'organizations', title: 'Organizations', canonicalPath: zendeskResourceIndexPath('organization') },
-      ],
-      null,
-      2,
-    )}\n`,
-    aggregate,
-  );
-
   const maxRows =
     typeof input.maxIndexRows === 'number' && input.maxIndexRows >= 1
       ? Math.floor(input.maxIndexRows)
       : ZENDESK_INDEX_MAX_ROWS;
-  await emitCollection(client, input.workspaceId, TICKET_SPEC, input.tickets ?? [], maxRows, aggregate);
-  await emitCollection(client, input.workspaceId, USER_SPEC, input.users ?? [], maxRows, aggregate);
-  await emitCollection(client, input.workspaceId, ORGANIZATION_SPEC, input.organizations ?? [], maxRows, aggregate);
+  const present = new Set<ZendeskPathObjectType>();
+  for (const [spec, records] of [
+    [TICKET_SPEC, input.tickets],
+    [USER_SPEC, input.users],
+    [ORGANIZATION_SPEC, input.organizations],
+  ] as const) {
+    if (await emitCollection(client, input.workspaceId, spec, records ?? [], maxRows, aggregate)) {
+      present.add(spec.objectType);
+    }
+  }
+  await mergeRootIndex(client, input.workspaceId, present, aggregate);
 
   return aggregate;
 }
@@ -212,17 +204,12 @@ async function emitCollection(
   records: readonly ZendeskAuxiliaryRecord[],
   maxRows: number,
   aggregate: EmitAuxiliaryFilesResult,
-): Promise<void> {
+): Promise<boolean> {
+  // A collection with no records in this batch is left alone. Writing an
+  // empty index here could overwrite one a concurrent sync call just created.
+  if (records.length === 0) return false;
   const indexPath = zendeskResourceIndexPath(spec.objectType);
   const existing = await readIndex(client, workspaceId, indexPath, aggregate);
-  if (records.length === 0) {
-    // Create an empty index once so the root index never links to a missing
-    // file. Leave an existing index, or one we could not read, untouched.
-    if (existing.state === 'missing') {
-      await safeWrite(client, workspaceId, indexPath, '[]\n', aggregate);
-    }
-    return;
-  }
   const rows = new Map(existing.rows.map((row) => [row.id, row]));
 
   for (const record of records) {
@@ -272,12 +259,55 @@ async function emitCollection(
   // Rewriting an index we could not read would replace every row with only
   // this batch. Keep the stored index; its error is already reported, and the
   // next successful page brings the batch's rows back in.
-  if (existing.state === 'unreadable') return;
+  if (existing.state === 'unreadable') return true;
 
   const sorted = [...rows.values()]
     .sort((left, right) => right.updated.localeCompare(left.updated) || left.id.localeCompare(right.id))
     .slice(0, maxRows);
+  const errorsBefore = aggregate.errors.length;
   await safeWrite(client, workspaceId, indexPath, `${JSON.stringify(sorted, null, 2)}\n`, aggregate);
+  return aggregate.errors.length === errorsBefore;
+}
+
+const ROOT_ROWS: Readonly<Record<ZendeskPathObjectType, { id: string; title: string }>> = {
+  ticket: { id: 'tickets', title: 'Tickets' },
+  user: { id: 'users', title: 'Users' },
+  organization: { id: 'organizations', title: 'Organizations' },
+};
+
+/**
+ * Add a root row for each collection whose index this call read or wrote, so
+ * `/zendesk/_index.json` never links to a missing index. Rows are only ever
+ * added: a row lost to a concurrent root write comes back on that
+ * collection's next sync, and no records are lost meanwhile.
+ */
+async function mergeRootIndex(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  present: ReadonlySet<ZendeskPathObjectType>,
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<void> {
+  if (present.size === 0) return;
+  const path = zendeskRootIndexPath();
+  const existing = await readJsonArray(client, workspaceId, path, aggregate);
+  if (existing === null) return;
+  const rows = new Map<string, Record<string, unknown>>();
+  for (const row of existing ?? []) {
+    if (isRecord(row) && typeof row.id === 'string') rows.set(row.id, row);
+  }
+  let changed = false;
+  for (const objectType of ['ticket', 'user', 'organization'] as const) {
+    const root = ROOT_ROWS[objectType];
+    if (!present.has(objectType) || rows.has(root.id)) continue;
+    rows.set(root.id, { ...root, canonicalPath: zendeskResourceIndexPath(objectType) });
+    changed = true;
+  }
+  if (!changed) return;
+  const order = ['tickets', 'users', 'organizations'];
+  const sorted = [...rows.values()].sort(
+    (left, right) => order.indexOf(String(left.id)) - order.indexOf(String(right.id)),
+  );
+  await safeWrite(client, workspaceId, path, `${JSON.stringify(sorted, null, 2)}\n`, aggregate);
 }
 
 async function readPointer(
@@ -310,23 +340,39 @@ async function readIndex(
   path: string,
   aggregate: EmitAuxiliaryFilesResult,
 ): Promise<IndexReadResult> {
+  const rows = await readJsonArray(client, workspaceId, path, aggregate);
+  if (rows === null) return { state: 'unreadable', rows: [] };
+  if (rows === undefined) return { state: 'missing', rows: [] };
+  return { state: 'read', rows: rows.filter(isIndexRow) };
+}
+
+/**
+ * Read a JSON array file: the array, `undefined` when it is confirmed missing,
+ * or `null` (with the error reported) when it cannot be read safely.
+ */
+async function readJsonArray(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  path: string,
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<unknown[] | undefined | null> {
   if (!client.readFile) {
     aggregate.errors.push({ path, error: 'readFile not supported by client; index not reconciled' });
-    return { state: 'unreadable', rows: [] };
+    return null;
   }
   try {
     const existing = await client.readFile({ workspaceId, path });
-    if (!existing) return { state: 'missing', rows: [] };
+    if (!existing) return undefined;
     const parsed = JSON.parse(existing.content) as unknown;
     if (!Array.isArray(parsed)) {
       aggregate.errors.push({ path, error: 'index is not a JSON array' });
-      return { state: 'unreadable', rows: [] };
+      return null;
     }
-    return { state: 'read', rows: parsed.filter(isIndexRow) };
+    return parsed;
   } catch (error) {
-    if (readStatus(error) === 404) return { state: 'missing', rows: [] };
+    if (readStatus(error) === 404) return undefined;
     aggregate.errors.push({ path, error: String(error) });
-    return { state: 'unreadable', rows: [] };
+    return null;
   }
 }
 

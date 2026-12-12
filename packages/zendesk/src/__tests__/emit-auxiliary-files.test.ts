@@ -326,19 +326,59 @@ describe('emitZendeskAuxiliaryFiles', () => {
     assert.ok(result.errors.some((error) => /readFile not supported/u.test(error.error)));
   });
 
-  it('creates an empty index for a collection with no records so root links resolve, without clobbering one', async () => {
+  it('root index links only to indexes that exist, and grows as collections sync', async () => {
     const client = memoryClient();
     await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
-    const root = readJson<Array<{ canonicalPath: string }>>(client, '/zendesk/_index.json');
+    let root = readJson<Array<{ id: string; canonicalPath: string }>>(client, '/zendesk/_index.json');
+    assert.deepEqual(root.map((row) => row.id), ['tickets']);
     for (const { canonicalPath } of root) {
       assert.ok(client.files.has(canonicalPath), `root links to ${canonicalPath}`);
     }
-    assert.deepEqual(readJson(client, '/zendesk/users/_index.json'), []);
+    assert.equal(client.files.has('/zendesk/users/_index.json'), false, 'no empty index is written');
 
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, organizations: [{ id: '21', name: 'Acme' }] });
     await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, users: [{ id: '5', name: 'U' }] });
-    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket({ id: '9' })] });
+    root = readJson<Array<{ id: string; canonicalPath: string }>>(client, '/zendesk/_index.json');
+    assert.deepEqual(root.map((row) => row.id), ['tickets', 'users', 'organizations']);
+    for (const { canonicalPath } of root) {
+      assert.ok(client.files.has(canonicalPath), `root links to ${canonicalPath}`);
+    }
+  });
+
+  it('never writes a collection index that is absent from the batch, so overlapping syncs cannot erase it', async () => {
+    const client = memoryClient();
+    const read = client.readFile!.bind(client);
+    const writes: string[] = [];
+    const write = client.writeFile.bind(client);
+    // A users sync creates the users index right after this ticket-only call
+    // would have seen it as missing.
+    client.readFile = async (input) => {
+      const result = await read(input);
+      if (input.path === '/zendesk/users/_index.json') {
+        client.files.set('/zendesk/users/_index.json', '[{"id":"5","title":"U","updated":"2026-01-01T00:00:00Z","canonicalPath":"/zendesk/users/5.json"}]\n');
+      }
+      return result;
+    };
+    client.writeFile = async (input) => {
+      writes.push(input.path);
+      return write(input);
+    };
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    // If the call never looked at the users index, the concurrent writer lands now.
+    if (!client.files.has('/zendesk/users/_index.json')) {
+      client.files.set('/zendesk/users/_index.json', '[{"id":"5","title":"U","updated":"2026-01-01T00:00:00Z","canonicalPath":"/zendesk/users/5.json"}]\n');
+    }
+    assert.equal(writes.includes('/zendesk/users/_index.json'), false);
     const users = readJson<Array<{ id: string }>>(client, '/zendesk/users/_index.json');
-    assert.deepEqual(users.map((row) => row.id), ['5'], 'an empty page leaves an existing index alone');
+    assert.deepEqual(users.map((row) => row.id), ['5']);
+  });
+
+  it('leaves the root index alone when it cannot be read', async () => {
+    const client = memoryClient();
+    client.files.set('/zendesk/_index.json', '{"not":"an array"}');
+    const result = await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    assert.equal(client.files.get('/zendesk/_index.json'), '{"not":"an array"}');
+    assert.ok(result.errors.some((error) => error.path === '/zendesk/_index.json'));
   });
 
   it('reads nested requester, assignee, organization and group references', async () => {
