@@ -27,7 +27,7 @@ export const resources = [
     idPattern: /^\d+$/,
     schema: "discovery/zendesk/tickets/.schema.json",
     createExample: "discovery/zendesk/tickets/.create.example.json",
-    operations: ["create","update","delete"],
+    operations: ["create","update"],
   },
   {
     name: "users",
@@ -36,7 +36,7 @@ export const resources = [
     idPattern: /^\d+$/,
     schema: "discovery/zendesk/users/.schema.json",
     createExample: "discovery/zendesk/users/.create.example.json",
-    operations: ["create","update","delete"],
+    operations: ["create","update"],
   },
 ] as const satisfies readonly AdapterResourceConfig[];
 

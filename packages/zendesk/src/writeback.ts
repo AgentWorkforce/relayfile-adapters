@@ -59,43 +59,22 @@ function resolveWritebackRequestBody(path: string, content: string): ZendeskWrit
   throw new Error(`No Zendesk writeback rule matched ${path}`);
 }
 
+/**
+ * Zendesk deletes are disabled. Sync mirrors the whole account into
+ * `/zendesk`, so an `rm` of a synced ticket, user or organization file would
+ * otherwise permanently delete a production customer record. Every delete
+ * path throws; dispatchers treat that as a permanent failure and send no
+ * DELETE. Use a ticket status update (for example `{ "status": "closed" }`)
+ * instead.
+ */
 export function resolveDeleteRequest(path: string): ZendeskWritebackRequest {
   const normalized = normalizePath(path);
-  const route = classifyWrite(normalized, resources, { fsEvent: 'delete' });
-
-  if (route?.resource.name === 'tickets') {
-    const ticketMatch = normalized.match(/^\/zendesk\/tickets\/([^/]+)\.json$/);
-    if (ticketMatch?.[1]) {
-      return {
-        action: 'delete_ticket',
-        method: 'DELETE',
-        endpoint: `${ZENDESK_TICKETS_ROUTE}/${extractZendeskId(ticketMatch[1])}.json`,
-      };
-    }
+  if (/^\/zendesk\/(?:tickets|users|organizations)\/\d+\.json$/.test(normalized)) {
+    throw new Error(
+      `Zendesk delete writeback is disabled: removing ${path} does not delete the record in Zendesk. `
+        + 'Update the record instead (for example set a ticket status to closed).',
+    );
   }
-
-  if (route?.resource.name === 'users') {
-    const userMatch = normalized.match(/^\/zendesk\/users\/([^/]+)\.json$/);
-    if (userMatch?.[1]) {
-      return {
-        action: 'delete_user',
-        method: 'DELETE',
-        endpoint: `${ZENDESK_USERS_ROUTE}/${decodeURIComponent(userMatch[1])}.json`,
-      };
-    }
-  }
-
-  // Organizations are not yet declared as a resource; gate on the same
-  // canonical-id rule so draft deletes don't silently call DELETE.
-  const orgMatch = normalized.match(/^\/zendesk\/organizations\/([^/]+)\.json$/);
-  if (orgMatch?.[1] && ZENDESK_ORG_CANONICAL_ID.test(decodeURIComponent(orgMatch[1]))) {
-    return {
-      action: 'delete_organization',
-      method: 'DELETE',
-      endpoint: `${ZENDESK_ORGANIZATIONS_ROUTE}/${decodeURIComponent(orgMatch[1])}.json`,
-    };
-  }
-
   throw new Error(`No Zendesk delete writeback rule matched ${path}`);
 }
 

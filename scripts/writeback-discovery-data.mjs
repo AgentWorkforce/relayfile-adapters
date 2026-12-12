@@ -685,7 +685,7 @@ export const adapters = [
     slug: 'zendesk',
     title: 'Zendesk adapter',
     overview:
-      'The Zendesk adapter exposes tickets, users, and organizations under `/zendesk`, with writeback routes for creating, updating, and deleting tickets and users, and for creating ticket comments.',
+      'The Zendesk adapter exposes tickets, users, and organizations under `/zendesk`, with writeback routes for creating and updating tickets and users, and for creating ticket comments. Deletes are disabled: removing a mirrored file never deletes the record in Zendesk.',
     readPaths: [
       ['/zendesk/tickets/<ticketId>.json', 'Ticket records. Comments are embedded in the ticket\'s `comments` array when the source payload carries them; no per-comment files are written.'],
       ['/zendesk/users/<userId>.json', 'User records.'],
@@ -698,8 +698,8 @@ export const adapters = [
         public: bool('Whether the comment is public. Defaults to true.'),
         idempotencyKey: str('Optional client-supplied idempotency token (Relayflows helpers add one to every write). Surfaced to the writeback engine to deduplicate retries; never forwarded to Zendesk.'),
       }, { body: 'Replace example comment body.', public: true }, { operations: ['create'] }),
-      endpoint('/zendesk/tickets/new.json', 'Create Zendesk ticket', 'Creates a Zendesk ticket.', ['subject'], zendeskTicketProps(), { subject: 'Replace example ticket subject' }, { operations: ['create', 'update', 'delete'] }),
-      endpoint('/zendesk/users/new.json', 'Create Zendesk user', 'Creates a Zendesk user.', ['name'], zendeskUserProps(), { name: 'Ada Lovelace', email: 'ada@example.com' }, { operations: ['create', 'update', 'delete'] }),
+      endpoint('/zendesk/tickets/new.json', 'Create Zendesk ticket', 'Creates a Zendesk ticket.', ['subject'], zendeskTicketProps(), { subject: 'Replace example ticket subject' }, { operations: ['create', 'update'] }),
+      endpoint('/zendesk/users/new.json', 'Create Zendesk user', 'Creates a Zendesk user.', ['name'], zendeskUserProps(), { name: 'Ada Lovelace', email: 'ada@example.com' }, { operations: ['create', 'update'] }),
     ],
   },
   {

@@ -11,8 +11,8 @@ test('zendesk resources declare the operations the writeback resolver implements
     Object.fromEntries(resources.map((resource) => [resource.name, resource.operations])),
     {
       comments: ['create'],
-      tickets: ['create', 'update', 'delete'],
-      users: ['create', 'update', 'delete'],
+      tickets: ['create', 'update'],
+      users: ['create', 'update'],
     },
   );
 });
@@ -34,13 +34,19 @@ test('zendesk ticket comments only route creates', () => {
   );
 });
 
-test('zendesk tickets and users still route create, update, and delete', () => {
+test('zendesk tickets and users route create and update', () => {
   assert.equal(resolveWritebackRequest('/zendesk/tickets/draft.json', '{"subject":"New"}').action, 'create_ticket');
   assert.equal(resolveWritebackRequest('/zendesk/tickets/123.json', '{"subject":"Renamed"}').action, 'update_ticket');
-  assert.equal(resolveDeleteRequest('/zendesk/tickets/123.json').action, 'delete_ticket');
   assert.equal(resolveWritebackRequest('/zendesk/users/draft.json', '{"name":"Ada"}').action, 'create_user');
   assert.equal(resolveWritebackRequest('/zendesk/users/42.json', '{"name":"Ada L."}').action, 'update_user');
-  assert.equal(resolveDeleteRequest('/zendesk/users/42.json').action, 'delete_user');
+});
+
+test('zendesk deletes are disabled so removing a mirrored file never deletes a customer record', () => {
+  for (const path of ['/zendesk/tickets/123.json', '/zendesk/users/42.json', '/zendesk/organizations/7.json']) {
+    assert.throws(() => resolveDeleteRequest(path), /Zendesk delete writeback is disabled/, path);
+  }
+  assert.equal(classifyWrite('/zendesk/tickets/123.json', resources, { fsEvent: 'delete' }), null);
+  assert.equal(classifyWrite('/zendesk/users/42.json', resources, { fsEvent: 'delete' }), null);
 });
 
 test('zendesk ticket create forwards an inline requester, email CCs and a public first comment', () => {
