@@ -81,10 +81,10 @@ const TICKET_SPEC: CollectionSpec = {
       status: readString(record.status),
       priority: readString(record.priority),
       type: readString(record.type),
-      assignee_id: readId(record.assignee_id),
-      requester_id: readId(record.requester_id),
-      organization_id: readId(record.organization_id),
-      group_id: readId(record.group_id),
+      assignee_id: readRef(record, 'assignee'),
+      requester_id: readRef(record, 'requester'),
+      organization_id: readRef(record, 'organization'),
+      group_id: readRef(record, 'group'),
       tags: readStringArray(record.tags),
     }),
   bucketKeys: ['status', 'priority', 'assignee_id', 'requester_id'],
@@ -108,7 +108,7 @@ const USER_SPEC: CollectionSpec = {
     compactObject({
       email: readString(record.email),
       role: readString(record.role),
-      organization_id: readId(record.organization_id),
+      organization_id: readRef(record, 'organization'),
       active: typeof record.active === 'boolean' ? record.active : undefined,
     }),
   bucketKeys: [],
@@ -213,10 +213,17 @@ async function emitCollection(
   maxRows: number,
   aggregate: EmitAuxiliaryFilesResult,
 ): Promise<void> {
-  if (records.length === 0) return;
   const indexPath = zendeskResourceIndexPath(spec.objectType);
-  const existingRows = await readIndex(client, workspaceId, indexPath, aggregate);
-  const rows = new Map(existingRows.map((row) => [row.id, row]));
+  const existing = await readIndex(client, workspaceId, indexPath, aggregate);
+  if (records.length === 0) {
+    // Create an empty index once so the root index never links to a missing
+    // file. Leave an existing index, or one we could not read, untouched.
+    if (existing.state === 'missing') {
+      await safeWrite(client, workspaceId, indexPath, '[]\n', aggregate);
+    }
+    return;
+  }
+  const rows = new Map(existing.rows.map((row) => [row.id, row]));
 
   for (const record of records) {
     const fields = unwrap(record);
@@ -262,6 +269,11 @@ async function emitCollection(
     }
   }
 
+  // Rewriting an index we could not read would replace every row with only
+  // this batch. Keep the stored index; its error is already reported, and the
+  // next successful page brings the batch's rows back in.
+  if (existing.state === 'unreadable') return;
+
   const sorted = [...rows.values()]
     .sort((left, right) => right.updated.localeCompare(left.updated) || left.id.localeCompare(right.id))
     .slice(0, maxRows);
@@ -287,22 +299,34 @@ async function readPointer(
   }
 }
 
+type IndexReadResult =
+  | { state: 'read'; rows: ZendeskIndexRow[] }
+  | { state: 'missing'; rows: [] }
+  | { state: 'unreadable'; rows: [] };
+
 async function readIndex(
   client: AuxiliaryEmitterClient,
   workspaceId: string,
   path: string,
   aggregate: EmitAuxiliaryFilesResult,
-): Promise<ZendeskIndexRow[]> {
-  if (!client.readFile) return [];
+): Promise<IndexReadResult> {
+  if (!client.readFile) {
+    aggregate.errors.push({ path, error: 'readFile not supported by client; index not reconciled' });
+    return { state: 'unreadable', rows: [] };
+  }
   try {
     const existing = await client.readFile({ workspaceId, path });
-    if (!existing) return [];
+    if (!existing) return { state: 'missing', rows: [] };
     const parsed = JSON.parse(existing.content) as unknown;
-    return Array.isArray(parsed) ? parsed.filter(isIndexRow) : [];
+    if (!Array.isArray(parsed)) {
+      aggregate.errors.push({ path, error: 'index is not a JSON array' });
+      return { state: 'unreadable', rows: [] };
+    }
+    return { state: 'read', rows: parsed.filter(isIndexRow) };
   } catch (error) {
-    if (readStatus(error) === 404) return [];
+    if (readStatus(error) === 404) return { state: 'missing', rows: [] };
     aggregate.errors.push({ path, error: String(error) });
-    return [];
+    return { state: 'unreadable', rows: [] };
   }
 }
 
@@ -358,6 +382,17 @@ function isDeleted(record: ZendeskAuxiliaryRecord): boolean {
 function readId(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return readString(value);
+}
+
+/**
+ * Read a reference id from `<name>_id`, or from a nested `<name>: { id }`
+ * object as webhook payloads carry it.
+ */
+function readRef(record: ZendeskAuxiliaryRecord, name: string): string | undefined {
+  const flat = readId(record[`${name}_id`]);
+  if (flat) return flat;
+  const nested = record[name];
+  return isRecord(nested) ? readId(nested.id) : undefined;
 }
 
 function readString(value: unknown): string | undefined {

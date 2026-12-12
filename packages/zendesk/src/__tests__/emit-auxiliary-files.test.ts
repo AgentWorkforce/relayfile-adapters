@@ -287,6 +287,81 @@ describe('emitZendeskAuxiliaryFiles', () => {
     assert.deepEqual([...client.files.keys()].filter((path) => path.endsWith('/1.json')), []);
   });
 
+  it('keeps the stored index when it cannot be read (non-404), instead of overwriting it with the batch', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket({ id: '1' }), ticket({ id: '2' })] });
+    const before = client.files.get('/zendesk/tickets/_index.json');
+    const read = client.readFile!.bind(client);
+    client.readFile = async (input) => {
+      if (input.path === '/zendesk/tickets/_index.json') throw Object.assign(new Error('upstream 503'), { status: 503 });
+      return read(input);
+    };
+    const result = await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket({ id: '3' })] });
+    assert.equal(client.files.get('/zendesk/tickets/_index.json'), before, 'index left as it was');
+    assert.ok(result.errors.some((error) => error.path === '/zendesk/tickets/_index.json'));
+    assert.ok(client.files.has('/zendesk/tickets/by-id/3.json'), 'aliases for the batch are still written');
+
+    client.readFile = read;
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket({ id: '3' })] });
+    const rows = readJson<Array<{ id: string }>>(client, '/zendesk/tickets/_index.json');
+    assert.deepEqual(rows.map((row) => row.id).sort(), ['1', '2', '3'], 'the next successful page restores the row');
+  });
+
+  it('does not overwrite an index when the client cannot read it', async () => {
+    const client = memoryClient();
+    client.files.set('/zendesk/tickets/_index.json', '[]\n');
+    delete (client as Partial<AuxiliaryEmitterClient>).readFile;
+    const result = await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    assert.equal(client.files.get('/zendesk/tickets/_index.json'), '[]\n');
+    assert.ok(result.errors.some((error) => /readFile not supported/u.test(error.error)));
+  });
+
+  it('creates an empty index for a collection with no records so root links resolve, without clobbering one', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    const root = readJson<Array<{ canonicalPath: string }>>(client, '/zendesk/_index.json');
+    for (const { canonicalPath } of root) {
+      assert.ok(client.files.has(canonicalPath), `root links to ${canonicalPath}`);
+    }
+    assert.deepEqual(readJson(client, '/zendesk/users/_index.json'), []);
+
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, users: [{ id: '5', name: 'U' }] });
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket({ id: '9' })] });
+    const users = readJson<Array<{ id: string }>>(client, '/zendesk/users/_index.json');
+    assert.deepEqual(users.map((row) => row.id), ['5'], 'an empty page leaves an existing index alone');
+  });
+
+  it('reads nested requester, assignee, organization and group references', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [
+        {
+          provider: 'zendesk',
+          objectType: 'ticket',
+          objectId: '77',
+          payload: {
+            id: 77,
+            subject: 'Nested',
+            status: 'open',
+            requester: { id: 902, email: 'buyer@example.com' },
+            assignee: { id: '901' },
+            organization: { id: 903 },
+            group: { id: 904 },
+          },
+        },
+      ],
+      users: [{ id: '902', name: 'Buyer', organization: { id: 903 } }],
+    });
+    assert.ok(client.files.has('/zendesk/tickets/by-creator/902/77.json'));
+    assert.ok(client.files.has('/zendesk/tickets/by-assignee/901/77.json'));
+    const [row] = readJson<Array<Record<string, unknown>>>(client, '/zendesk/tickets/_index.json');
+    assert.equal(row?.organization_id, '903');
+    assert.equal(row?.group_id, '904');
+    const [user] = readJson<Array<Record<string, unknown>>>(client, '/zendesk/users/_index.json');
+    assert.equal(user?.organization_id, '903');
+  });
+
   it('reports write failures without throwing', async () => {
     const client = memoryClient();
     client.writeFile = async ({ path }) => {

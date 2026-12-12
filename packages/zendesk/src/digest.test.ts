@@ -98,3 +98,32 @@ test('digest returns null for an empty Zendesk event window', async () => {
 
   assert.equal(await digest(ctx), null);
 });
+
+test('digest ignores index and by-* alias writes and deletes from the auxiliary emitter', async () => {
+  const aliasPaths = [
+    '/zendesk/tickets/_index.json',
+    '/zendesk/_index.json',
+    '/zendesk/tickets/by-id/4567.json',
+    '/zendesk/tickets/by-state/open/4567.json',
+    '/zendesk/tickets/by-assignee/901/4567.json',
+    '/zendesk/tickets/by-creator/902/4567.json',
+    '/zendesk/tickets/by-priority/high/4567.json',
+    '/zendesk/users/by-id/902.json',
+    '/zendesk/organizations/by-id/903.json',
+  ];
+  const ctx: DigestContext = {
+    provider: 'zendesk',
+    window: { from: '2026-05-12T00:00:00.000Z', to: '2026-05-13T00:00:00.000Z' },
+    async changeEvents() {
+      return [
+        { id: 'evt-0', timestamp: '2026-05-12T08:00:00.000Z', action: 'updated', canonicalPath: '/zendesk/tickets/4567.json' },
+        ...aliasPaths.flatMap((canonicalPath, index) => [
+          { id: `w-${index}`, timestamp: '2026-05-12T08:00:01.000Z', action: 'created', canonicalPath },
+          { id: `d-${index}`, timestamp: '2026-05-12T08:00:02.000Z', action: 'deleted', canonicalPath },
+        ]),
+      ];
+    },
+  };
+  const section = await digest(ctx);
+  assert.deepEqual(section?.bullets, [{ text: 'ticket 4567 was updated', canonicalPath: 'zendesk/tickets/4567.json' }]);
+});

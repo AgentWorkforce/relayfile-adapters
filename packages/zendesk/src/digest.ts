@@ -20,7 +20,10 @@ export type {
 export const digest: DigestHandler = createDigestHandler({
   provider: "zendesk",
   identify: (canonicalPath) => zendeskIdentifier(canonicalPath),
-  alias: { segments: [] },
+  alias: {
+    segments: ['by-id', 'by-state', 'by-assignee', 'by-creator', 'by-priority'],
+    parentSegments: ['tickets', 'users', 'organizations'],
+  },
   acceptEvent: (event) => hasDigestPath(event),
   classify: (event) => pastTense(event),
 });
@@ -51,6 +54,7 @@ const DIGEST_ALIAS_PROVIDER_SEGMENTS = new Set([
   'linear',
   'notion',
   'slack',
+  'zendesk',
 ]);
 
 const DIGEST_ALIAS_SEGMENTS = new Set([
@@ -76,6 +80,7 @@ const DIGEST_ALIAS_PARENT_SEGMENTS = new Set([
   'databases',
   'deployments',
   'issues',
+  'organizations',
   'pages',
   'pipelines',
   'projects',
@@ -85,6 +90,7 @@ const DIGEST_ALIAS_PARENT_SEGMENTS = new Set([
   'tags',
   'tasks',
   'teams',
+  'tickets',
   'users',
 ]);
 

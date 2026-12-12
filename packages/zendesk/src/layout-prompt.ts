@@ -47,7 +47,7 @@ Schemas and create examples live under \`/discovery/zendesk/\`: \`/discovery/zen
 
 ## JSONL And Querying
 
-Zendesk does not emit JSONL in this adapter today. Prefer the indexes: they hold only synced records. The \`*.json\` glob also matches create receipts and \`deleted: true\` tombstones, so the glob \`jq\` example filters both out.
+Zendesk does not emit JSONL in this adapter today. Prefer the indexes: they hold only synced records. The \`*.json\` glob also matches create receipts and \`deleted: true\` tombstones, so the glob \`jq\` example filters both out, along with \`_index.json\`, which is an array.
 
 \`\`\`bash
 ls /zendesk/tickets/by-state/open
@@ -55,7 +55,7 @@ jq -r '.[] | select(.status == "open") | "\\(.id) \\(.title)"' /zendesk/tickets/
 jq -r '.[] | select(.tags // [] | index("reschedule")) | .canonicalPath' /zendesk/tickets/_index.json
 jq -r '.[] | select(.email == "buyer@example.com") | .id' /zendesk/users/_index.json
 jq '(.payload // .) | {id, subject, status}' "$(jq -r .canonicalPath /zendesk/tickets/by-id/12345.json)"
-jq 'select(.deleted != true and .created == null) | (.payload // .) | {id, subject, status}' /zendesk/tickets/*.json
+jq 'select(type == "object" and .deleted != true and .created == null) | (.payload // .) | {id, subject, status}' /zendesk/tickets/*.json
 \`\`\`
 `;
 

@@ -51,5 +51,9 @@ describe('zendesk layout prompt', () => {
     const shell = content.slice(content.indexOf('```bash'));
     assert.doesNotMatch(shell, /<[A-Za-z]+>/u);
     assert.match(shell, /\(\.payload \/\/ \.\)/u);
+    // A glob over a resource directory also matches _index.json (an array): guard on object type.
+    for (const line of shell.split('\n').filter((entry) => /\*\.json/u.test(entry) && entry.startsWith('jq'))) {
+      assert.match(line, /type == "object"/u, line);
+    }
   });
 });
