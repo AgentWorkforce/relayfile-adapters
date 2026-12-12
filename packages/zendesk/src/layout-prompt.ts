@@ -14,7 +14,7 @@ Webhook-ingested records wrap provider fields in an envelope with \`provider\`, 
 
 ## Indexes
 
-\`/zendesk/_index.json\` lists the resource roots that have synced records. \`/zendesk/tickets/_index.json\`, \`/zendesk/users/_index.json\` and \`/zendesk/organizations/_index.json\` list synced records, sorted by \`updated\` descending and capped at the 5,000 most recently updated per resource. Older records stay reachable through their canonical path and the \`by-*\` aliases. Ticket rows use:
+\`/zendesk/_index.json\` lists the resource roots whose indexes exist. It is add-only, so a root stays listed after its last record is deleted, and its index is then \`[]\`. \`/zendesk/tickets/_index.json\`, \`/zendesk/users/_index.json\` and \`/zendesk/organizations/_index.json\` list synced records, sorted by \`updated\` descending and capped at the 5,000 most recently updated per resource. Older records stay reachable through their canonical path and the \`by-*\` aliases. Ticket rows use:
 
 \`\`\`json
 { "id": "12345", "title": "Delivery rescheduled", "updated": "2026-12-01T09:30:00Z", "canonicalPath": "/zendesk/tickets/12345.json", "status": "open", "priority": "high", "assignee_id": "901", "requester_id": "902", "organization_id": "903", "tags": ["reschedule"] }

@@ -373,6 +373,28 @@ describe('emitZendeskAuxiliaryFiles', () => {
     assert.deepEqual(users.map((row) => row.id), ['5']);
   });
 
+  it('does not list a collection in the root index when its own index is unreadable', async () => {
+    const client = memoryClient();
+    client.files.set('/zendesk/tickets/_index.json', '{"not":"an array"}');
+    const result = await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      tickets: [ticket()],
+      users: [{ id: '5', name: 'U' }],
+    });
+    const root = readJson<Array<{ id: string }>>(client, '/zendesk/_index.json');
+    assert.deepEqual(root.map((row) => row.id), ['users']);
+    assert.ok(result.errors.some((error) => error.path === '/zendesk/tickets/_index.json'));
+  });
+
+  it('keeps a root row, over an empty index, after the last record in a collection is deleted', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, users: [{ id: '5', name: 'U' }] });
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, users: [{ id: '5', _deleted: true }] });
+    const root = readJson<Array<{ id: string; canonicalPath: string }>>(client, '/zendesk/_index.json');
+    assert.deepEqual(root.map((row) => row.id), ['users']);
+    assert.deepEqual(readJson(client, '/zendesk/users/_index.json'), []);
+  });
+
   it('leaves the root index alone when it cannot be read', async () => {
     const client = memoryClient();
     client.files.set('/zendesk/_index.json', '{"not":"an array"}');

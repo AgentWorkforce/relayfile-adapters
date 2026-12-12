@@ -259,7 +259,8 @@ async function emitCollection(
   // Rewriting an index we could not read would replace every row with only
   // this batch. Keep the stored index; its error is already reported, and the
   // next successful page brings the batch's rows back in.
-  if (existing.state === 'unreadable') return true;
+  // Not confirmed to exist, so the root index must not link to it.
+  if (existing.state === 'unreadable') return false;
 
   const sorted = [...rows.values()]
     .sort((left, right) => right.updated.localeCompare(left.updated) || left.id.localeCompare(right.id))
