@@ -17,6 +17,9 @@ export const layoutManifest: CoreLayoutManifestProvider = () => ({
       path: 'zendesk/tickets',
       title: 'Tickets',
       materialization: 'eager',
+      // by-id repeats the canonical <id>.json name, but is kept on purpose: it
+      // carries a ticket's alias keys so the emitter can remove stale grouped
+      // aliases for tickets past the index cap.
       aliasSegments: ['by-id', 'by-state', 'by-assignee', 'by-creator', 'by-priority'],
       writebackResources: [
         { path: 'zendesk/tickets', schemaId: 'zendesk/ticket' },
@@ -27,14 +30,15 @@ export const layoutManifest: CoreLayoutManifestProvider = () => ({
       path: 'zendesk/users',
       title: 'Users',
       materialization: 'eager',
-      aliasSegments: ['by-id'],
+      // The canonical /zendesk/users/<id>.json already is the id lookup.
+      aliasSegments: [],
       writebackResources: [{ path: 'zendesk/users', schemaId: 'zendesk/user' }],
     },
     {
       path: 'zendesk/organizations',
       title: 'Organizations',
       materialization: 'eager',
-      aliasSegments: ['by-id'],
+      aliasSegments: [],
       writebackResources: [],
     },
   ],

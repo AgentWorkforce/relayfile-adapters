@@ -71,6 +71,13 @@ interface CollectionSpec {
   bucketKeys: readonly string[];
   /** Alias paths for a record, derived from its index row or pointer. */
   aliasPaths: (row: { id: string } & Record<string, unknown>) => string[];
+  /**
+   * Whether the collection keeps a `by-id` pointer. Only tickets do: their
+   * grouped aliases need the prior keys of a record past the index cap, and the
+   * `by-id` pointer is where those keys live. Users and organizations have no
+   * grouped aliases, and their canonical `<id>.json` already is the id lookup.
+   */
+  anchored: boolean;
 }
 
 const TICKET_SPEC: CollectionSpec = {
@@ -99,6 +106,7 @@ const TICKET_SPEC: CollectionSpec = {
     if (requesterId) paths.push(zendeskTicketByCreatorAliasPath(requesterId, row.id));
     return paths;
   },
+  anchored: true,
 };
 
 const USER_SPEC: CollectionSpec = {
@@ -112,7 +120,8 @@ const USER_SPEC: CollectionSpec = {
       active: typeof record.active === 'boolean' ? record.active : undefined,
     }),
   bucketKeys: [],
-  aliasPaths: (row) => [zendeskByIdAliasPath('user', row.id)],
+  aliasPaths: () => [],
+  anchored: false,
 };
 
 const ORGANIZATION_SPEC: CollectionSpec = {
@@ -120,7 +129,8 @@ const ORGANIZATION_SPEC: CollectionSpec = {
   title: (record, id) => readString(record.name) ?? `Organization ${id}`,
   indexExtras: (record) => compactObject({ domain_names: readStringArray(record.domain_names) }),
   bucketKeys: [],
-  aliasPaths: (row) => [zendeskByIdAliasPath('organization', row.id)],
+  aliasPaths: () => [],
+  anchored: false,
 };
 
 /**
@@ -217,17 +227,17 @@ async function emitCollection(
     const id = readId(fields.id) ?? readId(record.objectId);
     if (!id) continue;
 
-    const anchorPath = zendeskByIdAliasPath(spec.objectType, id);
-    // The index row is the cheap source of the prior alias keys. A record
+    const anchorPath = spec.anchored ? zendeskByIdAliasPath(spec.objectType, id) : null;
+    // The index row is the cheap source of the prior alias keys. A ticket
     // past the index cap (or lost to a concurrent index write) falls back to
     // its by-id pointer, which carries the same keys.
     const prior: ({ id: string } & Record<string, unknown>) | null =
-      rows.get(id) ?? (await readPointer(client, workspaceId, anchorPath, aggregate));
+      rows.get(id) ?? (anchorPath ? await readPointer(client, workspaceId, anchorPath, aggregate) : null);
     const previousAliases = prior ? spec.aliasPaths({ ...prior, id }) : [];
 
     if (isDeleted(record)) {
       rows.delete(id);
-      for (const alias of new Set([anchorPath, ...previousAliases])) {
+      for (const alias of new Set([...(anchorPath ? [anchorPath] : []), ...previousAliases])) {
         await safeDelete(client, workspaceId, alias, aggregate);
       }
       continue;

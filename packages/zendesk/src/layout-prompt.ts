@@ -26,7 +26,7 @@ User rows add \`email\`, \`role\`, \`organization_id\` and \`active\`; organizat
 
 Canonical paths are \`/zendesk/<resource>/<id>.json\`. Alias files are minimal pointers such as \`{ "id": "12345", "canonicalPath": "/zendesk/tickets/12345.json", "title": "Delivery rescheduled", "status": "open" }\`: read the alias, then follow \`canonicalPath\`. They never copy the record body. Ticket pointers also carry \`status\`, \`priority\`, \`assignee_id\` and \`requester_id\` when set.
 
-- By id: \`/zendesk/tickets/by-id/<id>.json\`, \`/zendesk/users/by-id/<id>.json\`, \`/zendesk/organizations/by-id/<id>.json\`.
+- By id: \`/zendesk/tickets/by-id/<id>.json\`. It repeats the canonical name on purpose: it holds the ticket's alias keys, so stale aliases are removed even for tickets past the index cap. Users and organizations have no aliases; read \`/zendesk/users/<id>.json\` or \`/zendesk/organizations/<id>.json\` directly.
 - By state: \`/zendesk/tickets/by-state/<status>/<id>.json\` (\`new\`, \`open\`, \`pending\`, \`hold\`, \`solved\`, \`closed\`, or \`unknown\` when a record has no status).
 - By assignee: \`/zendesk/tickets/by-assignee/<assigneeId>/<id>.json\`, or \`unassigned\`.
 - By creator: \`/zendesk/tickets/by-creator/<requesterId>/<id>.json\` (the Zendesk requester).

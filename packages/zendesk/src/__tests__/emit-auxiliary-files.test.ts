@@ -152,11 +152,29 @@ describe('emitZendeskAuxiliaryFiles', () => {
     ]) {
       assert.deepEqual(readJson(client, alias), pointer, alias);
     }
-    assert.deepEqual(readJson(client, '/zendesk/users/by-id/902.json'), {
-      id: '902',
-      canonicalPath: '/zendesk/users/902.json',
-      title: 'Buyer',
+    assert.equal(client.files.has('/zendesk/users/by-id/902.json'), false, 'users have no by-id alias');
+  });
+
+  it('writes no aliases for users or organizations, whose canonical <id>.json is the id lookup', async () => {
+    const client = memoryClient();
+    const result = await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      users: [{ id: '5', name: 'U' }],
+      organizations: [{ id: '21', name: 'Acme' }],
     });
+    assert.deepEqual(result.errors, []);
+    const written = [...client.files.keys()].sort();
+    assert.deepEqual(written, [
+      '/zendesk/_index.json',
+      '/zendesk/organizations/_index.json',
+      '/zendesk/users/_index.json',
+    ]);
+    assert.equal(
+      readJson<Array<{ canonicalPath: string }>>(client, '/zendesk/users/_index.json')[0]?.canonicalPath,
+      '/zendesk/users/5.json',
+    );
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, users: [{ id: '5', _deleted: true }] });
+    assert.deepEqual(readJson(client, '/zendesk/users/_index.json'), []);
   });
 
   it('gives tickets with colliding subjects distinct, deterministic pointer aliases', async () => {
