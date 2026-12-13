@@ -315,6 +315,88 @@ describe('emitZendeskAuxiliaryFiles', () => {
     assert.deepEqual([...client.files.keys()].filter((path) => path.endsWith('/1.json')), []);
   });
 
+  it('leaves a ticket past the index cap untouched when its by-id pointer cannot be read, then cleans up on retry', async () => {
+    const client = memoryClient();
+    const pastCap = () =>
+      emitZendeskAuxiliaryFiles(client, {
+        workspaceId: WORKSPACE,
+        maxIndexRows: 1,
+        tickets: [ticket({ id: '1', status: 'solved', updated_at: '2026-01-02T00:00:00Z' })],
+      });
+    await emitZendeskAuxiliaryFiles(client, {
+      workspaceId: WORKSPACE,
+      maxIndexRows: 1,
+      tickets: [
+        ticket({ id: '1', updated_at: '2026-01-01T00:00:00Z' }),
+        ticket({ id: '2', updated_at: '2026-02-01T00:00:00Z' }),
+      ],
+    });
+    const pointerBefore = client.files.get('/zendesk/tickets/by-id/1.json');
+    const read = client.readFile!.bind(client);
+    client.readFile = async (input) => {
+      if (input.path === '/zendesk/tickets/by-id/1.json') throw Object.assign(new Error('upstream 503'), { status: 503 });
+      return read(input);
+    };
+    const failed = await pastCap();
+    assert.ok(failed.errors.some((error) => error.path === '/zendesk/tickets/by-id/1.json'));
+    assert.equal(client.files.get('/zendesk/tickets/by-id/1.json'), pointerBefore, 'pointer keeps the old keys');
+    assert.ok(client.files.has('/zendesk/tickets/by-state/open/1.json'), 'old alias not yet cleaned');
+
+    client.readFile = read;
+    await pastCap();
+    assert.equal(client.files.has('/zendesk/tickets/by-state/open/1.json'), false, 'retry removes the old alias');
+    assert.ok(client.files.has('/zendesk/tickets/by-state/solved/1.json'));
+  });
+
+  it('keeps the old keys when a stale alias cannot be deleted, so the next sync retries the cleanup', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    const del = client.deleteFile!.bind(client);
+    client.deleteFile = async (input) => {
+      if (input.path === '/zendesk/tickets/by-state/open/101.json') throw new Error('upstream 503');
+      return del(input);
+    };
+    const solved = () => emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket({ status: 'solved' })] });
+    const failed = await solved();
+    assert.ok(failed.errors.some((error) => error.path === '/zendesk/tickets/by-state/open/101.json'));
+    const rows = readJson<Array<{ id: string; status?: string }>>(client, '/zendesk/tickets/_index.json');
+    assert.equal(rows.find((row) => row.id === '101')?.status, 'open', 'index row keeps the old state');
+    assert.equal(readJson<{ status?: string }>(client, '/zendesk/tickets/by-id/101.json').status, 'open', 'pointer keeps the old state');
+
+    client.deleteFile = del;
+    await solved();
+    assert.equal(client.files.has('/zendesk/tickets/by-state/open/101.json'), false, 'retry removes the old alias');
+    assert.equal(readJson<{ status?: string }>(client, '/zendesk/tickets/by-id/101.json').status, 'solved');
+  });
+
+  it('keeps the by-id pointer of a deleted ticket until its grouped aliases are gone', async () => {
+    const client = memoryClient();
+    await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    const del = client.deleteFile!.bind(client);
+    client.deleteFile = async (input) => {
+      if (input.path === '/zendesk/tickets/by-priority/high/101.json') throw new Error('upstream 503');
+      return del(input);
+    };
+    const remove = () =>
+      emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [{ id: '101', _deleted: true }] });
+    await remove();
+    assert.ok(client.files.has('/zendesk/tickets/by-id/101.json'), 'pointer kept for the retry');
+    const rows = readJson<Array<{ id: string }>>(client, '/zendesk/tickets/_index.json');
+    assert.deepEqual(rows, [], 'deleted ticket leaves the index');
+
+    client.deleteFile = del;
+    await remove();
+    assert.deepEqual([...client.files.keys()].filter((path) => path.endsWith('/101.json')), []);
+  });
+
+  it('replaces a malformed by-id pointer instead of stalling the ticket', async () => {
+    const client = memoryClient();
+    client.files.set('/zendesk/tickets/by-id/101.json', '{not json');
+    const result = await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket()] });
+    assert.deepEqual(result.errors, []);
+    assert.equal(readJson<{ id: string }>(client, '/zendesk/tickets/by-id/101.json').id, '101');
+  });
+
   it('keeps the stored index when it cannot be read (non-404), instead of overwriting it with the batch', async () => {
     const client = memoryClient();
     await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, tickets: [ticket({ id: '1' }), ticket({ id: '2' })] });

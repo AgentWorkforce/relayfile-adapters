@@ -233,28 +233,37 @@ async function emitCollection(
     // The index row is the cheap source of the prior alias keys. A ticket
     // past the index cap (or lost to a concurrent index write) falls back to
     // its by-id pointer, which carries the same keys.
-    const prior: ({ id: string } & Record<string, unknown>) | null =
-      rows.get(id) ?? (anchorPath ? await readPointer(client, workspaceId, anchorPath, aggregate) : null);
+    const indexed = rows.get(id);
+    let prior: ({ id: string } & Record<string, unknown>) | null = indexed ?? null;
+    if (!indexed && anchorPath) {
+      const pointer = await readPointer(client, workspaceId, anchorPath, aggregate);
+      // An unreadable pointer may hold the only record of the old buckets.
+      // Leave this record untouched so a later sync can still clean them up.
+      if (pointer.state === 'unreadable') continue;
+      prior = pointer.state === 'read' ? pointer.pointer : null;
+    }
     const previousAliases = prior ? spec.aliasPaths({ ...prior, id }) : [];
 
     if (isDeleted(record)) {
+      // Remove the grouped aliases first. The by-id pointer keeps their keys,
+      // so it is deleted only once they are all gone.
+      const grouped = previousAliases.filter((alias) => alias !== anchorPath);
       rows.delete(id);
-      for (const alias of new Set([...(anchorPath ? [anchorPath] : []), ...previousAliases])) {
-        await safeDelete(client, workspaceId, alias, aggregate);
+      if (await deleteAll(client, workspaceId, grouped, aggregate) && anchorPath) {
+        await safeDelete(client, workspaceId, anchorPath, aggregate);
       }
       continue;
     }
 
     const row = zendeskIndexRow(spec.objectType, record, asString(prior?.updated));
     if (!row) continue;
-    rows.set(id, row);
 
     const currentAliases = new Set(spec.aliasPaths(row));
-    for (const stale of previousAliases) {
-      if (!currentAliases.has(stale)) {
-        await safeDelete(client, workspaceId, stale, aggregate);
-      }
-    }
+    const stale = previousAliases.filter((alias) => !currentAliases.has(alias));
+    const cleaned = await deleteAll(client, workspaceId, stale, aggregate);
+    // When an old alias could not be removed, keep the old keys in the index
+    // row and the by-id pointer so the next sync retries that cleanup.
+    if (cleaned) rows.set(id, row);
 
     const pointer: ZendeskAliasPointer = {
       id: row.id,
@@ -264,6 +273,7 @@ async function emitCollection(
     };
     const body = `${JSON.stringify(pointer, null, 2)}\n`;
     for (const alias of currentAliases) {
+      if (!cleaned && alias === anchorPath) continue;
       await safeWrite(client, workspaceId, alias, body, aggregate);
     }
   }
@@ -323,23 +333,53 @@ async function mergeRootIndex(
   await safeWrite(client, workspaceId, path, `${JSON.stringify(sorted, null, 2)}\n`, aggregate);
 }
 
+type PointerReadResult =
+  | { state: 'read'; pointer: { id: string } & Record<string, unknown> }
+  | { state: 'missing' }
+  | { state: 'unreadable' };
+
 async function readPointer(
   client: AuxiliaryEmitterClient,
   workspaceId: string,
   path: string,
   aggregate: EmitAuxiliaryFilesResult,
-): Promise<({ id: string } & Record<string, unknown>) | null> {
-  if (!client.readFile) return null;
+): Promise<PointerReadResult> {
+  // A client that cannot read has no prior keys to recover, and a malformed
+  // pointer is replaced by a valid one; only a failed read is worth retrying.
+  if (!client.readFile) return { state: 'missing' };
+  let content: string;
   try {
     const existing = await client.readFile({ workspaceId, path });
-    if (!existing) return null;
-    const parsed = JSON.parse(existing.content) as unknown;
-    return isRecord(parsed) && typeof parsed.id === 'string' ? (parsed as { id: string } & Record<string, unknown>) : null;
+    if (!existing) return { state: 'missing' };
+    content = existing.content;
   } catch (error) {
-    if (readStatus(error) === 404) return null;
+    if (readStatus(error) === 404) return { state: 'missing' };
     aggregate.errors.push({ path, error: String(error) });
-    return null;
+    return { state: 'unreadable' };
   }
+  try {
+    const parsed = JSON.parse(content) as unknown;
+    if (isRecord(parsed) && typeof parsed.id === 'string') {
+      return { state: 'read', pointer: parsed as { id: string } & Record<string, unknown> };
+    }
+  } catch {
+    // Malformed: fall through and let this sync write a valid pointer.
+  }
+  return { state: 'missing' };
+}
+
+/** Delete every path; true only when each delete succeeded. */
+async function deleteAll(
+  client: AuxiliaryEmitterClient,
+  workspaceId: string,
+  paths: readonly string[],
+  aggregate: EmitAuxiliaryFilesResult,
+): Promise<boolean> {
+  const errorsBefore = aggregate.errors.length;
+  for (const path of new Set(paths)) {
+    await safeDelete(client, workspaceId, path, aggregate);
+  }
+  return aggregate.errors.length === errorsBefore;
 }
 
 type IndexReadResult =

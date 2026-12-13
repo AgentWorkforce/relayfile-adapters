@@ -54,7 +54,6 @@ const DIGEST_ALIAS_PROVIDER_SEGMENTS = new Set([
   'linear',
   'notion',
   'slack',
-  'zendesk',
 ]);
 
 const DIGEST_ALIAS_SEGMENTS = new Set([
@@ -80,7 +79,6 @@ const DIGEST_ALIAS_PARENT_SEGMENTS = new Set([
   'databases',
   'deployments',
   'issues',
-  'organizations',
   'pages',
   'pipelines',
   'projects',
@@ -90,7 +88,6 @@ const DIGEST_ALIAS_PARENT_SEGMENTS = new Set([
   'tags',
   'tasks',
   'teams',
-  'tickets',
   'users',
 ]);
 
