@@ -69,6 +69,12 @@ const categoryResourceContracts = [
     aliases: ['by-status'],
   },
   {
+    category: 'support',
+    provider: 'zendesk',
+    resource: 'zendesk/tickets',
+    aliases: ['by-state', 'by-assignee', 'by-creator', 'by-priority'],
+  },
+  {
     category: 'knowledge',
     provider: 'confluence',
     resource: 'confluence/pages',

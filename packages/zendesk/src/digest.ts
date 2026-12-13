@@ -20,7 +20,10 @@ export type {
 export const digest: DigestHandler = createDigestHandler({
   provider: "zendesk",
   identify: (canonicalPath) => zendeskIdentifier(canonicalPath),
-  alias: { segments: [] },
+  alias: {
+    segments: ['by-id', 'by-state', 'by-assignee', 'by-creator', 'by-priority'],
+    parentSegments: ['tickets', 'users', 'organizations'],
+  },
   acceptEvent: (event) => hasDigestPath(event),
   classify: (event) => pastTense(event),
 });
