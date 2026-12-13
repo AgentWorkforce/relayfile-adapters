@@ -4,6 +4,13 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+## [adapters-r190] - 2026-12-13
+
+### Published packages
+
+- `@relayfile/adapter-core@0.10.0`
+- `@relayfile/adapter-zendesk@0.8.0`
+
 ### Added
 
 - `@relayfile/adapter-zendesk` adds `zendeskLayoutPromptFile()`, which returns a provider-specific `/zendesk/LAYOUT.md` descriptor (tree, envelope, writeback drafts and receipts, querying examples) for callers to register; the adapter does not write it to mounts itself. Exported from the root and `./layout-prompt`.
