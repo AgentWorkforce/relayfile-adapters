@@ -4,6 +4,14 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Added
+
+- `@relayfile/adapter-zendesk` adds `zendeskLayoutPromptFile()`, which returns a provider-specific `/zendesk/LAYOUT.md` descriptor (tree, envelope, writeback drafts and receipts, querying examples) for callers to register; the adapter does not write it to mounts itself. Exported from the root and `./layout-prompt`.
+
+### Removed
+
+- `@relayfile/adapter-zendesk` disables delete writeback for tickets, users and organizations. Sync now mirrors the whole Zendesk account, so `rm` of a mirrored file must never delete a customer record: `resolveDeleteRequest` throws for canonical ids and `resources` no longer advertises `delete`. Consumers must bump to this version for the adapter guard to apply (relayfile-cloud also refuses Zendesk deletes at path eligibility). Retire tickets with a status update instead.
+
 ## [adapters-r188] - 2026-12-11
 
 ### Published packages

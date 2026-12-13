@@ -235,11 +235,10 @@ test('path mapping stays deterministic for supported Zendesk VFS objects', () =>
     () => resolveWritebackRequest('/zendesk/tickets/draft-ticket.json', '{"description":"Missing subject"}'),
     /requires a `subject`/,
   );
-  assert.deepEqual(resolveDeleteRequest('/zendesk/tickets/123.json'), {
-    action: 'delete_ticket',
-    method: 'DELETE',
-    endpoint: '/api/v2/tickets/123.json',
-  });
+  assert.throws(
+    () => resolveDeleteRequest('/zendesk/tickets/123.json'),
+    /Zendesk delete writeback is disabled/,
+  );
   assert.throws(
     () => resolveDeleteRequest('/zendesk/tickets/draft-ticket.json'),
     /No Zendesk delete writeback rule matched/,
