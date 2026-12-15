@@ -683,9 +683,10 @@ export const adapters = [
   },
   {
     slug: 'zendesk',
+    connectionNamespaceDirectory: 'connections',
     title: 'Zendesk adapter',
     overview:
-      'The Zendesk adapter exposes tickets, users, and organizations under `/zendesk`, with writeback routes for creating and updating tickets and users, and for creating ticket comments. Deletes are disabled: removing a mirrored file never deletes the record in Zendesk.',
+      'The Zendesk adapter exposes tickets, users, and organizations under `/zendesk` for the default connection and `/zendesk/connections/<percent-encoded-connection-id>` for named connections, with writeback routes for creating and updating tickets and users, and for creating ticket comments. Deletes are disabled: removing a mirrored file never deletes the record in Zendesk.',
     readPaths: [
       ['/zendesk/tickets/<ticketId>.json', 'Ticket records. Comments are embedded in the ticket\'s `comments` array when the source payload carries them; no per-comment files are written.'],
       ['/zendesk/users/<userId>.json', 'User records.'],

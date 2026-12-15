@@ -56,3 +56,5 @@ When an adapter moves an endpoint from `endpoint(...)` to `contractEndpoint(...)
 5. Update this table with the new contract-backed and inline endpoint counts.
 
 Use overlays only for relayfile-specific behavior or provider spec gaps. If most of a schema is still described in an overlay, leave it marked inline until the contract carries the bulk of the shape.
+
+Zendesk named mounts use the same schemas and operations as the default mount. The discovery source declares `connectionNamespaceDirectory: connections`; generation retains admission for `/zendesk/connections/<encoded-id>/...`, and parsed requests carry that connection id for dispatch.
