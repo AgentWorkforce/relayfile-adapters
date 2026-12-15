@@ -1,3 +1,5 @@
+import { parseZendeskConnectionPath } from './path-mapper.js';
+
 export interface AdapterResourceConfig {
   readonly name: string;
   readonly path: string;
@@ -41,6 +43,6 @@ export const resources = [
 ] as const satisfies readonly AdapterResourceConfig[];
 
 export function findResourceByPath(path: string): AdapterResourceConfig | undefined {
-  const normalizedPath = path.endsWith(".json") ? path : path.replace(/\/$/, "");
+  const normalizedPath = parseZendeskConnectionPath(path.endsWith(".json") ? path : path.replace(/\/$/, "")).path;
   return resources.find((resource) => resource.pathPattern.test(normalizedPath));
 }

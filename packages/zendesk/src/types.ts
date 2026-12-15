@@ -19,6 +19,8 @@ export type JsonArray = JsonValue[];
 export type JsonObject = { [key: string]: JsonValue };
 
 export interface ZendeskAdapterConfig {
+  /** Set to the upstream connection id for a named connection; omit for the legacy default mount. */
+  connectionNamespace?: string;
   apiUrl?: string;
   appName?: string;
   connectionId?: string;
@@ -28,6 +30,8 @@ export interface ZendeskAdapterConfig {
 }
 
 export interface ZendeskWritebackRequest {
+  /** Connection encoded by the mount path. A dispatcher must route to this connection, never its default. */
+  connectionId?: string;
   action:
     | 'add_ticket_comment'
     | 'create_ticket'

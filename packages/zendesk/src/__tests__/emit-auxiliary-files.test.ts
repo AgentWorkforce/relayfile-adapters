@@ -543,3 +543,40 @@ describe('emitZendeskAuxiliaryFiles', () => {
     assert.deepEqual(result.errors.map((error) => error.path), ['/zendesk/tickets/by-state/open/101.json']);
   });
 });
+
+
+describe('Zendesk named connection isolation', () => {
+  for (const changed of [undefined, 'internal', 'another'] as const) {
+    for (const operation of ['resync', 'delete'] as const) {
+      it(`keeps the other account _index.json and by-* aliases unchanged after ${changed ?? 'default'} ${operation} of the same ticket id`, async () => {
+        const client = memoryClient();
+        const scopes = [undefined, 'internal', 'another'] as const;
+        for (const connectionNamespace of scopes) {
+          const result = await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, connectionNamespace, tickets: [ticket({ id: '42', subject: connectionNamespace ?? 'default' })] });
+          assert.deepEqual(result.errors, []);
+        }
+        const rootFor = (scope: string | undefined) => scope ? `/zendesk/connections/${scope}` : '/zendesk';
+        const snapshots = scopes.filter((scope) => scope !== changed).map((scope) => {
+          const root = rootFor(scope);
+          const paths = [root + '/_index.json', root + '/tickets/_index.json', root + '/tickets/by-id/42.json', root + '/tickets/by-state/open/42.json', root + '/tickets/by-assignee/901/42.json', root + '/tickets/by-creator/902/42.json', root + '/tickets/by-priority/high/42.json'];
+          return paths.map((path) => [path, client.files.get(path)] as const);
+        }).flat();
+        assert.ok(snapshots.every(([, content]) => content !== undefined));
+        const root = rootFor(changed);
+        const rows = readJson<Array<{ canonicalPath: string }>>(client, root + '/tickets/_index.json');
+        assert.equal(rows[0]?.canonicalPath, root + '/tickets/42.json');
+        assert.equal(readJson<{ canonicalPath: string }>(client, root + '/tickets/by-id/42.json').canonicalPath, root + '/tickets/42.json');
+        const result = await emitZendeskAuxiliaryFiles(client, { workspaceId: WORKSPACE, connectionNamespace: changed, tickets: [operation === 'delete' ? { id: '42', _deleted: true } : ticket({ id: '42', status: 'solved', assignee_id: 777, priority: 'low', requester_id: 778 })] });
+        assert.deepEqual(result.errors, []);
+        for (const [path, content] of snapshots) assert.equal(client.files.get(path), content, path);
+        assert.equal(client.files.has(root + '/tickets/by-state/open/42.json'), false);
+        if (operation === 'delete') {
+          assert.deepEqual(readJson(client, root + '/tickets/_index.json'), []);
+          assert.equal(client.files.has(root + '/tickets/by-id/42.json'), false);
+        } else {
+          assert.equal(client.files.has(root + '/tickets/by-state/solved/42.json'), true);
+        }
+      });
+    }
+  }
+});

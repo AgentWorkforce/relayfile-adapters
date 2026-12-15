@@ -3,6 +3,7 @@ export type { ConnectionProvider, ProxyRequest, ProxyResponse } from '@relayfile
 
 import {
   computeZendeskPath,
+  namespaceZendeskPath,
   normalizeZendeskObjectType,
   zendeskOrganizationPath,
   zendeskTicketPath,
@@ -134,7 +135,7 @@ export class ZendeskAdapter extends IntegrationAdapter {
   ): Promise<IngestResult> {
     try {
       const normalized = this.normalizeEvent(event);
-      const path = computeZendeskPath(
+      const path = this.computePath(
         normalized.objectType,
         normalized.objectId,
         readTicketSubject(normalized.objectType, normalized.payload),
@@ -205,7 +206,7 @@ export class ZendeskAdapter extends IntegrationAdapter {
   }
 
   override computePath(objectType: string, objectId: string, title?: string): string {
-    return computeZendeskPath(objectType, objectId, title);
+    return namespaceZendeskPath(computeZendeskPath(objectType, objectId, title), this.config.connectionNamespace);
   }
 
   override computeSemantics(
@@ -249,7 +250,7 @@ export class ZendeskAdapter extends IntegrationAdapter {
 
     const semantics: FileSemantics = {
       properties,
-      relations: sortStrings(relations),
+      relations: sortStrings(relations).map((path) => namespaceZendeskPath(path, this.config.connectionNamespace)),
     };
     if (comments.length > 0) {
       semantics.comments = comments;

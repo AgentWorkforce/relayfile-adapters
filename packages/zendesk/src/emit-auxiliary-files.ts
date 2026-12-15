@@ -6,6 +6,8 @@ import {
 
 import {
   computeZendeskPath,
+  namespaceZendeskPath,
+  mapZendeskPathReferences,
   zendeskByIdAliasPath,
   zendeskResourceIndexPath,
   zendeskRootIndexPath,
@@ -33,6 +35,8 @@ export const ZENDESK_INDEX_MAX_ROWS = 5000;
 
 export interface EmitZendeskAuxiliaryFilesInput {
   workspaceId: string;
+  /** Upstream connection id for a named mount; omitted for the default mount. */
+  connectionNamespace?: string | undefined;
   tickets?: readonly ZendeskAuxiliaryRecord[];
   users?: readonly ZendeskAuxiliaryRecord[];
   organizations?: readonly ZendeskAuxiliaryRecord[];
@@ -149,6 +153,15 @@ export async function emitZendeskAuxiliaryFiles(
   client: AuxiliaryEmitterClient,
   input: EmitZendeskAuxiliaryFilesInput,
 ): Promise<EmitAuxiliaryFilesResult> {
+  if (input.connectionNamespace !== undefined) {
+    const enc = (path: string) => namespaceZendeskPath(path, input.connectionNamespace);
+    const scoped: AuxiliaryEmitterClient = {
+      writeFile: (file) => client.writeFile({ ...file, path: enc(file.path), content: `${JSON.stringify(mapZendeskPathReferences(JSON.parse(file.content), enc), null, 2)}\n` }),
+      ...(client.readFile ? { readFile: (file: { workspaceId: string; path: string }) => client.readFile!({ ...file, path: enc(file.path) }) } : {}),
+      ...(client.deleteFile ? { deleteFile: (file: { workspaceId: string; path: string }) => client.deleteFile!({ ...file, path: enc(file.path) }) } : {}),
+    };
+    return emitZendeskAuxiliaryFiles(scoped, { ...input, connectionNamespace: undefined });
+  }
   const aggregate: EmitAuxiliaryFilesResult = { written: 0, deleted: 0, errors: [] };
 
   const maxRows =
