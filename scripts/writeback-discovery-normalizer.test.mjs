@@ -647,3 +647,12 @@ test('discovery regeneration retains the GitLab read-path metadata consumed by t
     rmSync(outDir, { recursive: true, force: true });
   }
 });
+
+
+test('Zendesk generated resources admit named writebacks without admitting grouped aliases', () => {
+  const normalized = normalizeWritebackDiscoveryAdapter(adapters.find((adapter) => adapter.slug === 'zendesk'));
+  for (const path of ['/zendesk/tickets/42.json', '/zendesk/connections/internal/tickets/42.json', '/zendesk/connections/internal/users/42.json', '/zendesk/connections/internal/tickets/42/comments/reply.json']) {
+    assert.ok(normalized.resources.some((resource) => new RegExp(resource.pathPatternSource).test(path)), path);
+  }
+  assert.equal(normalized.resources.some((resource) => new RegExp(resource.pathPatternSource).test('/zendesk/connections/internal/tickets/by-id/42.json')), false);
+});

@@ -1,5 +1,7 @@
 export const ZENDESK_LAYOUT_PROMPT = `# Zendesk Mount Layout
 
+The default connection retains /zendesk/tickets, /zendesk/users and /zendesk/organizations. Named connections use /zendesk/connections/<percent-encoded-connection-id>/ with the same records, _index.json and by-* tree below that root. Follow canonicalPath in that tree; never use a default-connection pointer for a named account.
+
 Always run \`ls\` before constructing a path. Zendesk records use the provider's numeric id as the filename (\`<id>.json\`); there is no \`__\` slug joiner yet, so inspect the live directory instead of guessing a name. An empty resource directory only means nothing has synced or been written yet.
 
 ## Tree

@@ -25,10 +25,15 @@ export function normalizeWritebackDiscoveryAdapter(adapter, options = {}) {
     : loadWritebackContracts(options.contractRoot).get(adapter.slug);
   const endpoints = adapter.endpoints.map((endpoint) => {
     const contractedEndpoint = applyEndpointContract(endpoint, adapterContract);
-    return {
-      ...contractedEndpoint,
-      resource: normalizeWritebackEndpointResource(adapter.slug, contractedEndpoint, layoutManifest),
-    };
+    const resource = normalizeWritebackEndpointResource(adapter.slug, contractedEndpoint, layoutManifest);
+    if (adapter.connectionNamespaceDirectory) {
+      if (!/^[a-z][a-z0-9-]*$/u.test(adapter.connectionNamespaceDirectory)) throw new Error(`${adapter.slug}: invalid connection namespace directory`);
+      const prefix = `^/${adapter.slug}/`;
+      if (!resource.pathPatternSource.startsWith(prefix)) throw new Error(`${adapter.slug}: resource is outside its connection namespace root`);
+      resource.pathPatternSource = prefix + `(?:${escapeRegex(adapter.connectionNamespaceDirectory)}/[^/]+/)?` + resource.pathPatternSource.slice(prefix.length);
+      resource.pathPatternLiteral = patternLiteral(resource.pathPatternSource);
+    }
+    return { ...contractedEndpoint, resource };
   });
   if (adapter.multiSegmentParams !== undefined && (
     !Array.isArray(adapter.multiSegmentParams) ||

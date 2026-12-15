@@ -1,4 +1,5 @@
 import { ReadOnlyFieldError, classifyWrite } from '@relayfile/adapter-core';
+import { parseZendeskConnectionPath } from './path-mapper.js';
 import { resources } from './resources.js';
 import type { ZendeskWritebackRequest } from './types.js';
 
@@ -9,7 +10,9 @@ const ZENDESK_USERS_ROUTE = '/api/v2/users';
 const ZENDESK_ORGANIZATIONS_ROUTE = '/api/v2/organizations';
 
 export function resolveWritebackRequest(path: string, content: string): ZendeskWritebackRequest {
-  const request = resolveWritebackRequestBody(path, content);
+  const scoped = parseZendeskConnectionPath(normalizePath(path));
+  const bodyRequest = resolveWritebackRequestBody(scoped.path, content);
+  const request = scoped.connectionId ? { ...bodyRequest, connectionId: scoped.connectionId } : bodyRequest;
   // Surface the client idempotency token for the writeback engine's dedup;
   // the body builders never copy it into the Zendesk payload.
   const parsed = safeParseJson(content);
@@ -68,6 +71,12 @@ function resolveWritebackRequestBody(path: string, content: string): ZendeskWrit
  * instead.
  */
 export function resolveDeleteRequest(path: string): ZendeskWritebackRequest {
+  const scoped = parseZendeskConnectionPath(normalizePath(path));
+  const request = resolveDeleteRequestBody(scoped.path);
+  return scoped.connectionId ? { ...request, connectionId: scoped.connectionId } : request;
+}
+
+function resolveDeleteRequestBody(path: string): ZendeskWritebackRequest {
   const normalized = normalizePath(path);
   if (/^\/zendesk\/(?:tickets|users|organizations)\/\d+\.json$/.test(normalized)) {
     throw new Error(

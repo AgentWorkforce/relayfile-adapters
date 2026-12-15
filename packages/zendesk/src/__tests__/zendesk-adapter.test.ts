@@ -297,3 +297,40 @@ test('barrel exports import cleanly for runtime and type-checked usage', async (
   assert.equal(typeof barrel.normalizeZendeskWebhook, 'function');
   assert.equal(typeof barrel.validateZendeskWebhookSignature, 'function');
 });
+
+
+test('adapter normalization isolates the same ticket id across default and named connections during resync and delete', async () => {
+  const files = new Map<string, string>();
+  const client: RelayFileClientLike = {
+    async writeFile({ path, content }) { files.set(path, content); },
+    async deleteFile({ path }) { files.delete(path); },
+  };
+  const defaults = new ZendeskAdapter(client, createProvider(), { connectionId: 'default-id' });
+  const named = new ZendeskAdapter(client, createProvider(), { connectionId: 'internal', connectionNamespace: 'internal' });
+  const event = { provider: 'zendesk', eventType: 'ticket.updated', objectType: 'ticket', objectId: '42', payload: { id: 42, subject: 'same ticket id', requester_id: 7, organization_id: 8 } };
+  assert.deepEqual((await defaults.ingestWebhook('workspace', event)).errors, []);
+  assert.deepEqual((await named.ingestWebhook('workspace', event)).paths, ['/zendesk/connections/internal/tickets/42.json']);
+  const originalDefault = files.get('/zendesk/tickets/42.json');
+  assert.ok(originalDefault);
+  assert.deepEqual(named.computeSemantics('ticket', '42', event.payload).relations, ['/zendesk/connections/internal/organizations/8.json', '/zendesk/connections/internal/users/7.json']);
+  await named.ingestWebhook('workspace', { ...event, payload: { ...event.payload, status: 'solved' } });
+  assert.equal(files.get('/zendesk/tickets/42.json'), originalDefault);
+  await named.ingestWebhook('workspace', { ...event, eventType: 'ticket.deleted' });
+  assert.equal(files.get('/zendesk/tickets/42.json'), originalDefault);
+  assert.equal(files.has('/zendesk/connections/internal/tickets/42.json'), false);
+  await named.ingestWebhook('workspace', event);
+  const originalNamed = files.get('/zendesk/connections/internal/tickets/42.json');
+  await defaults.ingestWebhook('workspace', { ...event, eventType: 'ticket.deleted' });
+  assert.equal(files.get('/zendesk/connections/internal/tickets/42.json'), originalNamed);
+});
+
+
+test('named adapter normalization emits digest-visible canonical paths while its aliases stay filtered', async () => {
+  const { digest } = await import('../digest.js');
+  const section = await digest({ provider: 'zendesk', window: { from: '2026-12-15T00:00:00Z', to: '2026-12-16T00:00:00Z' }, async changeEvents() { return [
+    { id: 'a', action: 'file.created', timestamp: '2026-12-15T08:00:00Z', canonicalPath: '/zendesk/tickets/42.json' },
+    { id: 'b', action: 'file.created', timestamp: '2026-12-15T08:00:01Z', canonicalPath: '/zendesk/connections/internal/tickets/42.json' },
+    { id: 'c', action: 'file.created', timestamp: '2026-12-15T08:00:02Z', canonicalPath: '/zendesk/connections/internal/tickets/by-id/42.json' },
+  ]; } });
+  assert.deepEqual(section?.bullets.map((bullet) => bullet.canonicalPath).sort(), ['zendesk/connections/internal/tickets/42.json', 'zendesk/tickets/42.json']);
+});

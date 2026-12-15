@@ -1,3 +1,4 @@
+import { parseZendeskConnectionPath } from './path-mapper.js';
 import {
   createDigestHandler,
   type DigestBullet,
@@ -141,6 +142,7 @@ function normalizeDigestPath(path: string): string {
 }
 
 function zendeskIdentifier(path: string): string {
+  path = parseZendeskConnectionPath('/' + path.replace(/^\/+/, '')).path;
   const segments = path.split('/').filter(Boolean);
   const segment = segments.at(-1) === 'meta.json' || segments.at(-1) === 'metadata.json'
     ? segments.at(-2) ?? path

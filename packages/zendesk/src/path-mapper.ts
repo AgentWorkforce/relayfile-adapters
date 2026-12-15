@@ -164,3 +164,30 @@ export function zendeskTicketByCreatorAliasPath(requesterId: string | number, ti
 export function zendeskTicketByPriorityAliasPath(priority: string | null | undefined, ticketId: string): string {
   return `${ZENDESK_PATH_ROOT}/tickets/by-priority/${bucketSegment(priority, ZENDESK_NO_PRIORITY_BUCKET)}/${encodeZendeskPathSegment(ticketId)}.json`;
 }
+
+/** Named connections live below a reserved directory; omitted ids preserve the default mount. */
+export function namespaceZendeskPath(path: string, connectionId?: string | null): string {
+  if (connectionId == null) return path;
+  if (!connectionId.trim() || connectionId === '.' || connectionId === '..') throw new Error('Invalid Zendesk connection namespace');
+  const root = `${ZENDESK_PATH_ROOT}/connections/${encodeURIComponent(connectionId)}`;
+  if (path === root || path.startsWith(`${root}/`)) return path;
+  if (path === ZENDESK_PATH_ROOT) return root;
+  if (path.startsWith(`${ZENDESK_PATH_ROOT}/`)) return root + path.slice(ZENDESK_PATH_ROOT.length);
+  return path;
+}
+
+/** Recover the logical provider path and the exact connection for writeback routing. */
+export function parseZendeskConnectionPath(path: string): { path: string; connectionId?: string } {
+  const match = /^\/zendesk\/connections\/([^/]+)(\/.*)?$/u.exec(path);
+  if (!match) return { path };
+  return { path: ZENDESK_PATH_ROOT + (match[2] ?? ''), connectionId: decodeURIComponent(match[1]!) };
+}
+
+/** Rewrite adapter-owned references without changing customer text or arbitrary string fields. */
+export function mapZendeskPathReferences(value: unknown, mapPath: (path: string) => string): unknown {
+  if (Array.isArray(value)) return value.map((entry) => mapZendeskPathReferences(entry, mapPath));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [
+    key, key === 'canonicalPath' && typeof entry === 'string' ? mapPath(entry) : mapZendeskPathReferences(entry, mapPath),
+  ]));
+}
