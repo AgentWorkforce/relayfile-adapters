@@ -4,7 +4,9 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
-- Zendesk supports isolated named-connection mounts for normalized records, record relations, indexes, and ticket aliases while retaining the default mount paths.
+### Fixed
+
+- `@relayfile/adapter-zendesk` supports isolated named-connection mounts for normalized records, record relations, indexes, and ticket aliases while retaining the default mount paths.
 
 ## [adapters-r190] - 2026-12-13
 

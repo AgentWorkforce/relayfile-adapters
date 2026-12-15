@@ -160,7 +160,8 @@ export async function emitZendeskAuxiliaryFiles(
       ...(client.readFile ? { readFile: (file: { workspaceId: string; path: string }) => client.readFile!({ ...file, path: enc(file.path) }) } : {}),
       ...(client.deleteFile ? { deleteFile: (file: { workspaceId: string; path: string }) => client.deleteFile!({ ...file, path: enc(file.path) }) } : {}),
     };
-    return emitZendeskAuxiliaryFiles(scoped, { ...input, connectionNamespace: undefined });
+    const result = await emitZendeskAuxiliaryFiles(scoped, { ...input, connectionNamespace: undefined });
+    return { ...result, errors: result.errors.map((error) => ({ ...error, path: enc(error.path) })) };
   }
   const aggregate: EmitAuxiliaryFilesResult = { written: 0, deleted: 0, errors: [] };
 

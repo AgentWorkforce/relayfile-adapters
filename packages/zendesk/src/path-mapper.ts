@@ -168,8 +168,8 @@ export function zendeskTicketByPriorityAliasPath(priority: string | null | undef
 /** Named connections live below a reserved directory; omitted ids preserve the default mount. */
 export function namespaceZendeskPath(path: string, connectionId?: string | null): string {
   if (connectionId == null) return path;
-  if (connectionId.trim() === '.' || connectionId.trim() === '..') throw new Error('Invalid Zendesk connection namespace');
-  const root = `${ZENDESK_PATH_ROOT}/connections/${encodeZendeskPathSegment(connectionId)}`;
+  if (!connectionId.trim() || connectionId === '.' || connectionId === '..') throw new Error('Invalid Zendesk connection namespace');
+  const root = `${ZENDESK_PATH_ROOT}/connections/${encodeURIComponent(connectionId)}`;
   if (path === root || path.startsWith(`${root}/`)) return path;
   if (path === ZENDESK_PATH_ROOT) return root;
   if (path.startsWith(`${ZENDESK_PATH_ROOT}/`)) return root + path.slice(ZENDESK_PATH_ROOT.length);

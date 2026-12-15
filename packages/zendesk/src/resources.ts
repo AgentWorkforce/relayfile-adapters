@@ -16,7 +16,7 @@ export const resources = [
   {
     name: "comments",
     path: "/zendesk/tickets/{ticketId}/comments",
-    pathPattern: /^\/zendesk\/tickets\/[^\/]+\/comments(?:\/[^\/]+(?:\.json)?)?$/,
+    pathPattern: /^\/zendesk\/(?:connections\/[^\/]+\/)?tickets\/[^\/]+\/comments(?:\/[^\/]+(?:\.json)?)?$/,
     idPattern: /^\d+$/,
     schema: "discovery/zendesk/tickets/{ticketId}/comments/.schema.json",
     createExample: "discovery/zendesk/tickets/{ticketId}/comments/.create.example.json",
@@ -25,7 +25,7 @@ export const resources = [
   {
     name: "tickets",
     path: "/zendesk/tickets",
-    pathPattern: /^\/zendesk\/tickets(?:\/[^\/]+(?:\.json)?)?$/,
+    pathPattern: /^\/zendesk\/(?:connections\/[^\/]+\/)?tickets(?:\/[^\/]+(?:\.json)?)?$/,
     idPattern: /^\d+$/,
     schema: "discovery/zendesk/tickets/.schema.json",
     createExample: "discovery/zendesk/tickets/.create.example.json",
@@ -34,7 +34,7 @@ export const resources = [
   {
     name: "users",
     path: "/zendesk/users",
-    pathPattern: /^\/zendesk\/users(?:\/[^\/]+(?:\.json)?)?$/,
+    pathPattern: /^\/zendesk\/(?:connections\/[^\/]+\/)?users(?:\/[^\/]+(?:\.json)?)?$/,
     idPattern: /^\d+$/,
     schema: "discovery/zendesk/users/.schema.json",
     createExample: "discovery/zendesk/users/.create.example.json",

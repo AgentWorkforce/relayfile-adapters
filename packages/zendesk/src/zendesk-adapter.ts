@@ -188,7 +188,12 @@ export class ZendeskAdapter extends IntegrationAdapter {
         errors: [],
       };
     } catch (error) {
-      const fallbackPath = inferFallbackPath(event) || undefined;
+      const fallbackPath = (() => {
+        try {
+          const path = inferFallbackPath(event);
+          return path ? namespaceZendeskPath(path, this.config.connectionNamespace) : undefined;
+        } catch { return undefined; }
+      })();
       const ingestError: IngestError = { error: toErrorMessage(error) };
       if (fallbackPath) {
         ingestError.path = fallbackPath;
