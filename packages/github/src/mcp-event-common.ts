@@ -14,6 +14,8 @@ import {
 /** A GitHub webhook after Cloud's normalization (lib/integrations/github-relayfile.ts normalizeWebhook). */
 export type GitHubWebhookInput = {
   workspaceId: string;
+  /** Caller-supplied event time; for deletions, supply the webhook arrival time. */
+  timestamp?: string | null;
   /** `<x-github-event>.<action>`, e.g. pull_request.opened; just the event when it has no action, e.g. push. */
   eventType: string;
   payload: Record<string, unknown>;
@@ -143,6 +145,25 @@ export function timestamp(...values: unknown[]): Date | null {
     if (!Number.isNaN(at.getTime())) return at;
   }
   return null;
+}
+
+/** Reject impossible ISO calendar dates for deletion arrivals without changing other event timing. */
+export function deletionTimestamp(value: unknown): Date | null {
+  const date = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
+  if (date) {
+    const [, yearText, monthText, dayText] = date;
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const day = Number(dayText);
+    // Validate the written calendar date separately from its timezone: a valid
+    // offset can legitimately put the resulting UTC instant on another day.
+    const calendar = new Date(0);
+    calendar.setUTCFullYear(year, month - 1, day);
+    if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) {
+      return null;
+    }
+  }
+  return timestamp(value);
 }
 
 /**
