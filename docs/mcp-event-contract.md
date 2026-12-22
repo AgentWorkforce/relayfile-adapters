@@ -92,6 +92,8 @@ bumps and publishes its provider dependencies first. A package that is not ready
 its first release can be held in `FIRST_RELEASE_HOLDS` in
 `scripts/resolve-publish-targets.mjs`: `all`, `missing` and group aliases skip it, and
 naming it is refused. Remove a hold only in the PR carrying owner publish approval.
+The legacy `scripts/publish-missing.mjs` reads the same hold map before any registry
+lookup or publish selection. MCP releases run through the repository workflow.
 For `package: missing` with a version bump, missing packages select their complete
 internal dependency set just as an explicit package name does. The workflow bumps,
 packs and publishes dependencies before their consumer. `version: none` continues
@@ -294,15 +296,28 @@ ingress metadata; comment parent context is exposed through selected issue and
 project fields rather than a copied parent envelope. Verification claims stay
 on the ingress path.
 
-Linear, Jira and GitLab detail reads retain the full entity and change metadata
-when the serialized record fits 64 KiB. Larger records return a selected snapshot
-with `truncated: true`: scalar display metadata (strings capped at 256 UTF-16
-units without splitting surrogate pairs) and the longest text prefix that fits
-the entire JSON byte budget. Raw entity/change objects are omitted from that
-snapshot. `boundedMcpEventDetail` in core implements this selection. Matching
-fields, wake data and source identity remain unchanged; always match against
-the occurrence's `data`, never against a shortened detail snapshot. Hosts still
-refuse oversized matching fields using the envelope limits.
+Linear, Jira and GitLab call the same core `boundedMcpEventDetail` helper as
+Notion. They keep full entities and change metadata when the serialized record
+fits 64 KiB. Larger records return a selected snapshot with `truncated: true`,
+the complete normalized metadata below and the longest text prefix that fits the
+whole JSON budget. The bound never shortens IDs, URLs or matching fields. Raw
+entity/change objects are omitted from the selected snapshot; metadata that
+cannot fit even with empty text is refused. Hosts classify that refusal as a
+terminal event rejection rather than retrying the same invalid record forever.
+
+| Provider | Metadata retained in full and selected detail |
+| --- | --- |
+| Linear issue/comment | `id`, `issueId`, `identifier`, `projectId`, `connectionId`, `action`, `title`, `url`, `summary`, `eventType` |
+| Jira issue/comment | `id`, `issueId`, `issueKey`, `projectId`, `projectKey`, `connectionId`, `action`, `title`, `url`, `summary`, `eventType` |
+| GitLab merge request | `project`, numeric `mergeRequest`, `action`, `title`, `url`, `actor`, `connectionId`, `summary`, `eventType` |
+
+`text` is the only shortened value in these selected snapshots; all normalized
+wake/filter values remain intact. GitLab's full raw merge request is under
+`entity`, leaving the root `mergeRequest` number available on both paths.
+Matching and source identity use the original normalized data, never a read
+snapshot. Hosts still refuse oversized matching fields using the envelope
+limits; the cross-repo field-projection policy is tracked in #349.
+
 
 
 Jira webhook normalization keeps MCP parent context under `_webhook.issue`, so
@@ -312,4 +327,4 @@ Comment occurrence times use comment/envelope timestamps, never the parent issue
 edit time. Jira fallback identity excludes authentication/transport metadata and
 uses the recovered native action and occurrence time. Linear removals prefer
 native occurrence time; an explicit null project is unassigned and needs no
-lookup. Linear and Jira declarations use revision 2 for these semantics.
+lookup. Linear and Jira declarations use revision 3 for these semantics; GitLab uses revision 2.

@@ -183,13 +183,12 @@ export const gitlabMergeRequestMcpEvent = defineMcpEvent({
       occurredAt: date(attrs.updated_at ?? attrs.created_at),
       match: data,
       data,
-      detail: boundedMcpEventDetail({
+      detail: boundedMcpEventDetail(detailText, (text, truncated) => ({
         ...data,
-        text: detailText,
-        mergeRequest: attrs,
+        text,
         eventType: input.eventType,
-        changes: input.payload.changes ?? null,
-      }, { ...data, eventType: input.eventType }, detailText),
+        ...(truncated ? { truncated: true } : { entity: attrs, changes: input.payload.changes ?? null }),
+      })),
     };
   },
 });

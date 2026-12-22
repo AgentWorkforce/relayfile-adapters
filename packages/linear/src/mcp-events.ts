@@ -186,13 +186,12 @@ function declaration(kind: "issue" | "comment") {
         ),
         match: data,
         data,
-        detail: boundedMcpEventDetail({
+        detail: boundedMcpEventDetail(detailText, (text, truncated) => ({
           ...data,
-          text: detailText,
-          entity,
+          text,
           eventType: input.eventType,
-          changes,
-        }, { ...data, eventType: input.eventType }, detailText),
+          ...(truncated ? { truncated: true } : { entity, changes }),
+        })),
       };
     },
   });

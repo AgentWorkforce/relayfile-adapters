@@ -123,7 +123,7 @@ test('versioned missing registry releases retain the same dependency set as expl
   for (const version of ['patch', 'minor']) {
     const env = { INPUT_VERSION: version, RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: publishedVersionsExcept('mcp-events') };
     const list = await resolveTargets('missing', env);
-    assert.deepEqual(list, ['core', 'github', 'notion', 'slack', 'mcp-events']);
+    assert.deepEqual(list, ['core', 'github', 'gitlab', 'jira', 'linear', 'notion', 'slack', 'mcp-events']);
     assert.deepEqual(list, await resolveTargets('mcp-events', env));
   }
 });
@@ -142,7 +142,7 @@ test('a missing token does not discard explicitly named versioned packages', asy
 
 test('releasing the registry selects exactly its dependency set, registry last', async () => {
   const list = await resolveTargets('mcp-events', { INPUT_VERSION: 'minor' });
-  assert.deepEqual([...list].sort(), ['core', 'github', 'mcp-events', 'notion', 'slack']);
+  assert.deepEqual([...list].sort(), ['core', 'github', 'gitlab', 'jira', 'linear', 'mcp-events', 'notion', 'slack']);
   assert.equal(list.at(-1), 'mcp-events');
   assert.ok((await resolveTargets('all')).includes('mcp-events'));
 });

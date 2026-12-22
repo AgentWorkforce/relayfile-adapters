@@ -231,6 +231,7 @@ test("large jira detail fits the envelope without altering match fields or ident
     assert.equal(exceededMcpEventDetailLimit(event.detail(occurrence)), null);
     assert.equal(occurrence.detail.truncated, true);
     assert.ok(body.trim().startsWith(String(occurrence.detail.text)));
+    assert.ok(Array.from(String(occurrence.detail.text)).length < Array.from(body.trim()).length);
     assert.doesNotMatch(String(occurrence.detail.text), /[\uD800-\uDFFF]/u);
     assert.equal(exceededMcpEventFieldLimit(occurrence.match), null);
     assert.equal(occurrence.data.summary, event.payload(occurrence, "inbox").summary);
@@ -243,11 +244,13 @@ test("large jira detail fits the envelope without altering match fields or ident
 
 
 test("oversized jira matching fields remain intact for the host to refuse", async () => {
-  const title = "x".repeat(70000);
+  const title = "x".repeat(1025);
   for (const [index, event] of mcpEvents.entries()) {
     const input = { workspaceId: "w", ...structuredClone(fixtures[index]) } as McpEventInput;
     const issue = input.payload.issue as Record<string, unknown>;
     (issue.fields as Record<string, unknown>).summary = title;
+    if (index === 0) (issue.fields as Record<string, unknown>).description = "😀".repeat(30000);
+    else (input.payload.comment as Record<string, unknown>).body = "😀".repeat(30000);
     const occurrence = await event.normalize(input);
     assert.ok(occurrence);
     assert.equal(occurrence.data.title, title);
@@ -255,7 +258,7 @@ test("oversized jira matching fields remain intact for the host to refuse", asyn
     assert.equal(exceededMcpEventFieldLimit(occurrence.match), "fields: 1024 bytes per string");
     assert.equal(exceededMcpEventDetailLimit(occurrence.detail), null);
     assert.equal(occurrence.detail.truncated, true);
-    assert.notEqual(occurrence.detail.title, title);
+    assert.equal(occurrence.detail.title, title);
   }
 });
 
@@ -281,4 +284,50 @@ test("Jira detail projects raw and normalized entities without ingress or parent
   } });
   assert.ok(updated);
   assert.deepEqual(updated.detail.entity, issue);
+});
+
+
+test("jira details preserve all metadata at 65536 bytes and above", async () => {
+  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  const prefix = "stable-content-".repeat(30);
+  const url = `https://example.test/${"u".repeat(900)}`;
+  for (const [index, event] of mcpEvents.entries()) {
+    const input = { workspaceId: "w", connectionId: "c", deliveryId: "boundary-fact", ...structuredClone(fixtures[index]) } as McpEventInput;
+    const entity = input.payload[index === 0 ? "issue" : "comment"] as Record<string, unknown>;
+    const setBody = (body: string) => {
+      if (index === 0) (entity.fields as Record<string, unknown>).description = body;
+      else entity.body = body;
+    };
+    entity.self = url;
+    entity.padding = "";
+    setBody(prefix);
+    let baseline = await event.normalize(input);
+    assert.ok(baseline);
+    assert.notEqual(baseline.detail.truncated, true);
+    if ((65536 - bytes(baseline.detail)) % 2) {
+      entity.padding = "p";
+      baseline = await event.normalize(input);
+      assert.ok(baseline);
+    }
+    // Body occurs once in raw entity and once in rendered text; the first 200
+    // characters keep the wake summary constant as the tail grows.
+    const remaining = 65536 - bytes(baseline.detail);
+    assert.ok(remaining > 0 && remaining % 2 === 0);
+    const exact = prefix + "x".repeat(remaining / 2);
+    for (const body of [exact, `${exact}😀`]) {
+      setBody(body);
+      const occurrence = await event.normalize(input);
+      assert.ok(occurrence);
+      const detail = event.detail(occurrence);
+      assert.ok(bytes(detail) <= 65536);
+      assert.equal(detail.truncated === true, body !== exact);
+      if (body === exact) assert.equal(bytes(detail), 65536);
+      for (const [key, value] of Object.entries(occurrence.data)) assert.deepEqual(detail[key], value, key);
+      assert.equal(detail.url, url);
+      assert.ok(body.startsWith(String(detail.text)));
+      assert.doesNotMatch(String(detail.text), /[\uD800-\uDFFF]/u);
+      if (body !== exact) assert.equal(detail.entity, undefined);
+      else assert.deepEqual(detail.entity, entity);
+    }
+  }
 });

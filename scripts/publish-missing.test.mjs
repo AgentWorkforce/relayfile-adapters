@@ -29,7 +29,7 @@ globalThis.fetch = async input => {
   return { status: path === ${JSON.stringify(`/${core.name}/${core.version}`)} ? 404 : 200 };
 };
 `);
-    const { stdout } = await exec(process.execPath, ['--import', preload, 'scripts/publish-missing.mjs', '--dry-run'], { cwd: repo });
+    const { stdout } = await exec(process.execPath, ['--import', preload, 'scripts/publish-missing.mjs', '--dry-run'], { cwd: repo, env: { ...process.env, RESOLVE_PUBLISH_TARGETS_EXTRA_HOLDS: 'mcp-events' } });
     assert.match(stdout, /@relayfile\/mcp-events \(held: .*owner approval/);
     const candidates = stdout.split('Missing — to publish (1):')[1];
     assert.ok(candidates, stdout);
