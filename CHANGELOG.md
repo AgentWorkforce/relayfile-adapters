@@ -6,6 +6,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Added
 
+- `@relayfile/mcp-events` expands the generated executable registry to ten GitHub, Slack, Notion, Linear, Jira and GitLab events.
 - `@relayfile/adapter-linear` adds MCP declarations for issue and comment activity supported by its webhook normalizer.
 - `@relayfile/adapter-jira` adds MCP declarations for issue and comment activity with explicit issue/project filters, retaining parent issue, changelog and timestamp metadata in normalized callbacks.
 - `@relayfile/adapter-gitlab` adds MCP merge-request activity declarations and namespace/project filtering.
