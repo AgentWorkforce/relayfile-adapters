@@ -8,6 +8,16 @@ const execFileAsync = promisify(execFile);
 const corePackage = JSON.parse(readFileSync(new URL('../packages/core/package.json', import.meta.url), 'utf8'));
 const publishedCoreVersion = `${corePackage.name}@${corePackage.version}`;
 
+function publishedVersionsExcept(...excluded) {
+  const packagesRoot = new URL('../packages/', import.meta.url);
+  return readdirSync(packagesRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
+    try {
+      const pkg = JSON.parse(readFileSync(new URL(`${entry.name}/package.json`, packagesRoot), 'utf8'));
+      return excluded.includes(entry.name) ? [] : [`${pkg.name}@${pkg.version}`];
+    } catch { return []; }
+  }).join(' ');
+}
+
 async function resolveTargets(input, env = {}) {
   const { stdout } = await execFileAsync('node', [
     'scripts/resolve-publish-targets.mjs',
@@ -99,13 +109,35 @@ test('current-version publish exits cleanly when every resolved package is alrea
   assert.match(result.stderr, /nothing to publish/);
 });
 
-test('missing publish skips already-published internal dependencies', async () => {
+test('missing current-version publish skips already-published internal dependencies', async () => {
   const list = await resolveTargets('missing', {
+    INPUT_VERSION: 'none',
     RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: publishedCoreVersion,
   });
 
   assert.ok(list.includes('gitlab'), `expected gitlab in ${list.join(' ')}`);
   assert.ok(!list.includes('core'), `did not expect core in ${list.join(' ')}`);
+});
+
+test('versioned missing registry releases retain the same dependency set as explicit selection', async () => {
+  for (const version of ['patch', 'minor']) {
+    const env = { INPUT_VERSION: version, RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: publishedVersionsExcept('mcp-events') };
+    const list = await resolveTargets('missing', env);
+    assert.deepEqual(list, ['core', 'github', 'notion', 'slack', 'mcp-events']);
+    assert.deepEqual(list, await resolveTargets('mcp-events', env));
+  }
+});
+
+test('missing current-version registry releases still omit already-published dependencies', async () => {
+  const list = await resolveTargets('missing', {
+    INPUT_VERSION: 'none', RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: publishedVersionsExcept('mcp-events'),
+  });
+  assert.deepEqual(list, ['mcp-events']);
+});
+
+test('a missing token does not discard explicitly named versioned packages', async () => {
+  const env = { INPUT_VERSION: 'minor', RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: publishedVersionsExcept() };
+  assert.deepEqual(await resolveTargets('missing,github', env), await resolveTargets('github', env));
 });
 
 test('releasing the registry selects exactly its dependency set, registry last', async () => {
@@ -138,14 +170,7 @@ test('naming a held package, or one that depends on it, is refused with a clear 
 });
 
 test('missing is a successful no-op when only a held package would be new', async () => {
-  const packagesRoot = new URL('../packages/', import.meta.url);
-  const published = readdirSync(packagesRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
-    try {
-      const pkg = JSON.parse(readFileSync(new URL(`${entry.name}/package.json`, packagesRoot), 'utf8'));
-      return pkg.name === '@relayfile/mcp-events' ? [] : [`${pkg.name}@${pkg.version}`];
-    } catch { return []; }
-  });
-  const result = await resolveTargetsRaw('missing', { ...hold, RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: published.join(' ') });
+  const result = await resolveTargetsRaw('missing', { ...hold, RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: publishedVersionsExcept('mcp-events') });
   assert.equal(result.stdout, 'packages=\n');
   assert.match(result.stderr, /nothing to publish/);
 });

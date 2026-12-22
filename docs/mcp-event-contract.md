@@ -92,6 +92,11 @@ bumps and publishes its provider dependencies first. A package that is not ready
 its first release can be held in `FIRST_RELEASE_HOLDS` in
 `scripts/resolve-publish-targets.mjs`: `all`, `missing` and group aliases skip it, and
 naming it is refused. Remove a hold only in the PR carrying owner publish approval.
+For `package: missing` with a version bump, missing packages select their complete
+internal dependency set just as an explicit package name does. The workflow bumps,
+packs and publishes dependencies before their consumer. `version: none` continues
+to skip already-published versions; the artifact check still refuses an incomplete
+registry release set.
 
 The aggregate requires Node 22 or newer (matching core); its runtime also bundles
 for Workers. Its dependency versions form a tested release set. The publish

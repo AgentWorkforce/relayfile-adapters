@@ -245,9 +245,10 @@ async function main() {
 
   let list = sortByInternalDependencies([...out]);
   const resolvedCount = list.length;
+  // `missing` selects roots at their current versions. A versioned release must
+  // retain their dependency closure so every bumped artifact is available.
   if (
-    includesMissingToken
-    || process.env.INPUT_VERSION === 'none'
+    process.env.INPUT_VERSION === 'none'
     || process.env.RESOLVE_PUBLISH_TARGETS_SKIP_PUBLISHED === '1'
   ) {
     list = await filterAlreadyPublished(list);
