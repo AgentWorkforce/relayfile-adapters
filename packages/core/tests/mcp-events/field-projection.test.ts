@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { projectMcpEventFields } from "../../src/mcp-events/limits.js";
+
+const entry = { filters: [{ argument: "selector", fields: ["id", "labels"] }] };
+
+test("field projection omits over-length display strings and preserves source values", () => {
+  for (const url of ["u".repeat(1024), "u".repeat(1025), "😀".repeat(256), "😀".repeat(256) + "x"]) {
+    const values = { id: "i", labels: ["bug"], url, summary: "wake summary", agent: "inbox", text: "detail text" };
+    const projected = projectMcpEventFields(entry, values);
+    const omitted = new TextEncoder().encode(url).byteLength > 1024;
+    assert.equal(Object.hasOwn(projected.fields, "url"), !omitted);
+    if (!omitted) assert.equal(projected.fields.url, url);
+    assert.equal(projected.truncated, omitted);
+    assert.equal(projected.fields.labels, values.labels);
+    for (const reserved of ["summary", "agent", "text"]) assert.equal(Object.hasOwn(projected.fields, reserved), false);
+    assert.equal(values.url, url);
+    assert.equal(values.summary, "wake summary");
+  }
+});
+
+test("matching strings and label sets are unchanged and oversized matching fields are refused", () => {
+  for (const count of [64, 65, 100, 128, 129]) {
+    const labels = Array.from({ length: count }, (_, i) => `label-${i}`);
+    const values = { id: "i", labels };
+    if (count > 128) assert.throws(() => projectMcpEventFields(entry, values), /128 items per list/);
+    else assert.equal(projectMcpEventFields(entry, values).fields.labels, labels);
+    assert.equal(values.labels.length, count);
+  }
+  assert.throws(() => projectMcpEventFields(entry, { id: "x".repeat(1025) }), /1024 bytes per string/);
+  assert.throws(() => projectMcpEventFields(entry, { labels: ["x".repeat(257)] }), /256 bytes per list item/);
+  assert.throws(() => projectMcpEventFields(entry, { labels: Array(100).fill("x".repeat(100)) }), /8192 bytes/);
+  assert.throws(() => projectMcpEventFields({ filters: [{ argument: "branchPrefix", fields: ["branch"] }] },
+    { branch: "x".repeat(1025), url: "x".repeat(1025) }), /1024 bytes per string/);
+});

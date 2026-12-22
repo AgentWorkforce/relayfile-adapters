@@ -57,9 +57,11 @@ if (!entry) throw new Error("Unknown MCP event");
 const filters = entry.parseFilters(subscriptionArguments);
 const occurrence = await entry.declaration.normalize(authorizedInput);
 if (occurrence && entry.matches(filters, occurrence.data)) {
+  const { fields, truncated } = entry.projectFields(occurrence.data);
   const detail = entry.declaration.detail(occurrence);
   const wake = entry.declaration.payload(occurrence, inboxName);
-  // Persist and deliver through the host's existing event transport.
+  // Persist fields + detail and propagate the truncation flag through the
+  // host transport, OR-ing it with any title/detail truncation flag.
 }
 ```
 
@@ -67,7 +69,7 @@ if (occurrence && entry.matches(filters, occurrence.data)) {
 returns an entry or `undefined`. Each exposes `name`, short `description`, schemas,
 `delivery`, provider/package ownership, revision, `nextSteps`, `sourceWebhookTypes`,
 `filters`, optional `upgradable`,
-`parseFilters`, `matches`, and the complete executable `declaration`. The parser is the original provider function, preserving existing canonical
+`parseFilters`, `matches`, `projectFields`, and the complete executable `declaration`. The parser is the original provider function, preserving existing canonical
 filters and subscription IDs. Registry matching evaluates the shared data rules;
 `declaration.matches` retains the provider reference matcher for agreement tests
 and custom cases that data cannot express. `catalogVersion` and the exported
@@ -233,7 +235,7 @@ Both imports export `EVENT_LIMITS` with these exact UTF-8 limits:
 | `fieldKeys` | 32 |
 | `fieldsBytes` | 8192 |
 | `stringBytes` | 1024 |
-| `listItems` | 64 |
+| `listItems` | 128 |
 | `listItemBytes` | 256 |
 | `detailBytes` | 65536 |
 
@@ -242,6 +244,25 @@ The fields/detail byte limits measure serialized JSON. Matching fields are
 refused when oversized, never cut: cutting them could change matching.
 `exceededMcpEventFieldLimit` and `exceededMcpEventDetailLimit` return a reason or
 null. `MCP_EVENT_SUMMARY_MAX_CHARS` is 200, separate from the byte limits.
+Before quota validation, publishers call `entry.projectFields(occurrence.data)`
+(or `projectMcpEventFields(entry, values)` from core). It returns `{ fields,
+truncated }`. Every field named by any filter rule survives unchanged; oversized
+matching values still fail. A non-matching string over 1,024 UTF-8 bytes is
+omitted from fields and sets `truncated: true`, rather than cutting the string
+or refusing the event. Full values stay in the unchanged occurrence data/detail.
+The helper also separates envelope-owned `summary`, `agent` and `text` from
+fields. Hosts supply summary/agent through their normal envelope/wake path and
+combine the returned flag with existing title/detail truncation markers.
+`projectFields` validates all remaining field bounds and raises RangeError on a
+quota violation; hosts classify shape and size refusals as permanent 400/413
+and log the event name and sourceId. Only an unknown-event 409 is retryable.
+
+The list limit is 128, preserving 64-, 65- and 100-label issues intact; a
+129-label synthetic event is refused. Labels are never shortened. Over-length
+URLs are retained in detail and omitted from limited fields. Titles/summaries
+keep their existing code-point-safe formatting. This is the cross-repo ruling
+in #349 / relay-control#604; it supersedes the initial 64-item fixture limit.
+
 For valid field shapes, size failures are checked in this order: key count,
 scalar strings, list counts, list items, serialized fields. This preserves the
 host's public limit reason when several bounds fail. Hosts must retain envelope
@@ -250,7 +271,8 @@ schema validation before this helper so invalid types remain validation errors
 Notion's selected record fits the entire detail budget, including metadata and
 JSON escaping, and marks any shortened record as truncated. The core
 `boundedMcpEventDetail(text, render)` helper owns the whole-detail byte check and
-code-point prefix search. A renderer keeps immutable metadata and marks a
+code-point prefix search. Candidate prefixes are bounded to the output budget
+before code points are materialized, even for multi-megabyte input. A renderer keeps immutable metadata and marks a
 selected snapshot; it may omit raw entity/change objects, but must never drop or
 shorten normalized IDs, URLs or matching fields. The helper rejects metadata
 that cannot fit with empty text rather than silently changing it. Other bounded
@@ -269,7 +291,9 @@ whole-detail bound never shortens the normalized page ID, URL or selectors.
 Relative to Cloud
 #7195 at reviewed head `09ff8d0d`, comparison tests explicitly permit the existing
 title-only truncation flag difference (tracked by Cloud #7194) and the new
-whole-detail budget; filter values, wake data and source identity agree.
+whole-detail budget. Full URLs now survive rather than following Cloud's legacy
+2,048-code-point URL clipping; that explicit parity exception is also tracked by
+Cloud #7194. Filter values and source identity agree.
 
 The provider event envelope may carry optional `providerAccountId`: the GitHub
 installation ID, Slack team ID or Notion workspace ID. `sourceId` is opaque;
@@ -327,4 +351,4 @@ Comment occurrence times use comment/envelope timestamps, never the parent issue
 edit time. Jira fallback identity excludes authentication/transport metadata and
 uses the recovered native action and occurrence time. Linear removals prefer
 native occurrence time; an explicit null project is unassigned and needs no
-lookup. Linear and Jira declarations use revision 3 for these semantics; GitLab uses revision 2.
+lookup. Linear and Jira declarations use revision 3 for these semantics; GitLab uses revision 2; Notion uses revision 4 for complete URL retention.

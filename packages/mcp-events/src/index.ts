@@ -1,6 +1,8 @@
 import {
   canonicalEventJson,
   matchesMcpEventFilters,
+  projectMcpEventFields,
+  type McpEventFieldProjection,
   type McpEventFilterRule,
   type McpEventDefinition,
   type McpEventRecord,
@@ -9,8 +11,8 @@ import { MCP_EVENT_CATALOG, MCP_EVENT_CATALOG_VERSION, EVENT_LIMITS, MCP_EVENT_S
 import { MCP_EVENT_DECLARATIONS } from "./registry.generated.js";
 
 export { MCP_EVENT_CATALOG_VERSION, EVENT_LIMITS, MCP_EVENT_SUMMARY_MAX_CHARS };
-export { matchesMcpEventFilters, exceededMcpEventFieldLimit, exceededMcpEventDetailLimit, boundedMcpEventDetail } from "@relayfile/adapter-core/mcp-events";
-export type { McpEventFilterRule, McpEventFieldValue, McpEventFields } from "@relayfile/adapter-core/mcp-events";
+export { matchesMcpEventFilters, projectMcpEventFields, exceededMcpEventFieldLimit, exceededMcpEventDetailLimit, boundedMcpEventDetail } from "@relayfile/adapter-core/mcp-events";
+export type { McpEventFilterRule, McpEventFieldValue, McpEventFields, McpEventFieldProjection } from "@relayfile/adapter-core/mcp-events";
 export type { McpEventInput, McpEventOccurrence, McpEventRecord } from "@relayfile/adapter-core/mcp-events";
 
 export type RegisteredMcpEventDeclaration = (typeof MCP_EVENT_DECLARATIONS)[number];
@@ -26,6 +28,8 @@ export interface McpEventRegistryEntry extends McpEventDefinition {
   /** The original provider parser: canonical subscription arguments stay stable. */
   parseFilters(input: McpEventRecord): McpEventRecord;
   matches(filters: McpEventRecord, fields: McpEventRecord): boolean;
+  /** Transport fields and a truncation flag; full occurrence data/detail stay intact. */
+  projectFields(values: McpEventRecord): McpEventFieldProjection;
   /** Provider normalization, summary, source identity and full-detail functions. */
   readonly declaration: RegisteredMcpEventDeclaration;
 }
@@ -57,11 +61,12 @@ const entries: readonly McpEventRegistryEntry[] = Object.freeze(
     ...(declaration.upgradable !== undefined ? { upgradable: Object.freeze([...declaration.upgradable]) } : {}),
     parseFilters: declaration.parseArguments,
     matches: (filters: McpEventRecord, fields: McpEventRecord) => matchesMcpEventFilters({ filters: declaration.filters }, filters, fields),
+    projectFields: (values: McpEventRecord) => projectMcpEventFields(declaration, values),
     declaration,
   })).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 );
 const byName = new Map(entries.map((entry) => [entry.name, entry]));
-const discovery = Object.freeze(entries.map(({ declaration, parseFilters, matches, ...metadata }) => Object.freeze(metadata)));
+const discovery = Object.freeze(entries.map(({ declaration, parseFilters, matches, projectFields, ...metadata }) => Object.freeze(metadata)));
 if (byName.size !== entries.length) throw new Error("Duplicate MCP event name");
 if (entries.length !== MCP_EVENT_CATALOG.length || entries.some(entry => !entry.packageName))
   throw new Error("MCP event registry does not match its generated catalogue");

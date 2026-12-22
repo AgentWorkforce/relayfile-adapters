@@ -1,16 +1,51 @@
+import type { McpEventFilterRule } from "./types.js";
+
 /** Shared with the provider-event envelope. Measured in UTF-8 JSON bytes where stated. */
 export const EVENT_LIMITS = Object.freeze({
   fieldKeys: 32,
   fieldsBytes: 8192,
   stringBytes: 1024,
-  listItems: 64,
+  listItems: 128,
   listItemBytes: 256,
   detailBytes: 65536,
 });
 export const MCP_EVENT_SUMMARY_MAX_CHARS = 200;
 export type McpEventFieldValue = string | number | boolean | null | readonly string[];
 export type McpEventFields = Readonly<Record<string, McpEventFieldValue>>;
+export interface McpEventFieldProjection {
+  fields: McpEventFields;
+  /** OR with any existing title/detail truncation flag on the transport envelope. */
+  truncated: boolean;
+}
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
+
+/**
+ * Project normalized data to envelope fields without changing matching values.
+ * Envelope-owned agent/summary/text stay outside fields. Full data and detail
+ * remain with the caller; over-length display strings are omitted, never cut.
+ * Hosts retain schema validation before applying these quota checks.
+ */
+export function projectMcpEventFields(
+  entry: { readonly filters: readonly McpEventFilterRule[] },
+  values: Readonly<Record<string, unknown>>,
+): McpEventFieldProjection {
+  const matching = new Set(entry.filters.flatMap(rule => [...rule.fields]));
+  const fields: Record<string, unknown> = Object.create(null);
+  let truncated = false;
+  for (const [key, value] of Object.entries(values)) {
+    if (!matching.has(key)) {
+      if (["agent", "summary", "text"].includes(key)) continue;
+      if (typeof value === "string" && bytes(value) > EVENT_LIMITS.stringBytes) {
+        truncated = true;
+        continue;
+      }
+    }
+    fields[key] = value;
+  }
+  const limit = exceededMcpEventFieldLimit(fields);
+  if (limit) throw new RangeError(`MCP event fields exceed their budget: ${limit}`);
+  return { fields: fields as McpEventFields, truncated };
+}
 
 /** Never truncate match fields: truncation can change which subscriptions match. */
 export function exceededMcpEventFieldLimit(fields: Readonly<Record<string, unknown>>): string | null {

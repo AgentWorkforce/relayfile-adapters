@@ -50,6 +50,7 @@ for (const entry of entries) {
   assert.equal(MCP_EVENT_REGISTRY.get(entry.name), entry);
   assert.equal(typeof entry.parseFilters, 'function');
   assert.equal(typeof entry.matches, 'function');
+  assert.equal(typeof entry.projectFields, 'function');
   assert.equal(typeof entry.declaration.normalize, 'function');
   assert.equal(typeof entry.declaration.detail, 'function');
   assert.ok(entry.nextSteps && entry.sourceWebhookTypes.length);

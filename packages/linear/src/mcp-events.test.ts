@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Ajv2020 as Ajv } from "ajv/dist/2020.js";
 import { mcpEvents, linearCommentMcpEvent, linearIssueMcpEvent } from "./mcp-events.js";
-import { exceededMcpEventDetailLimit, exceededMcpEventFieldLimit } from "@relayfile/adapter-core/mcp-events";
+import { exceededMcpEventDetailLimit, exceededMcpEventFieldLimit, projectMcpEventFields } from "@relayfile/adapter-core/mcp-events";
 import type { McpEventInput } from "@relayfile/adapter-core/mcp-events";
 const fixtures = [
   {
@@ -271,22 +271,25 @@ test("large linear detail fits the envelope without altering match fields or ide
 
 
 test("oversized linear matching fields remain intact for the host to refuse", async () => {
-  const title = "x".repeat(1025);
+  const selector = "x".repeat(1025);
   for (const [index, event] of mcpEvents.entries()) {
     const input = { workspaceId: "w", ...structuredClone(fixtures[index]) } as McpEventInput;
     const entity = input.payload.data as Record<string, unknown>;
-    if (index === 0) entity.title = title;
-    else (entity.issue as Record<string, unknown>).title = title;
-    if (index === 0) entity.description = "😀".repeat(30000);
-    else entity.body = "😀".repeat(30000);
+    if (index === 0) { entity.id = selector; entity.description = "😀".repeat(30000); }
+    else {
+      entity.issueId = selector;
+      (entity.issue as Record<string, unknown>).id = selector;
+      entity.body = "😀".repeat(30000);
+    }
     const occurrence = await event.normalize(input);
     assert.ok(occurrence);
-    assert.equal(occurrence.data.title, title);
-    assert.equal(occurrence.match.title, title);
+    assert.equal(occurrence.data.issueId, selector);
+    assert.equal(occurrence.match.issueId, selector);
     assert.equal(exceededMcpEventFieldLimit(occurrence.match), "fields: 1024 bytes per string");
+    assert.throws(() => projectMcpEventFields(event, occurrence.data), /1024 bytes per string/);
     assert.equal(exceededMcpEventDetailLimit(occurrence.detail), null);
     assert.equal(occurrence.detail.truncated, true);
-    assert.equal(occurrence.detail.title, title);
+    assert.equal(occurrence.detail.issueId, selector);
   }
 });
 

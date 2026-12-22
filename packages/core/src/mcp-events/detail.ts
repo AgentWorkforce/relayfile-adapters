@@ -1,4 +1,4 @@
-import { exceededMcpEventDetailLimit } from "./limits.js";
+import { EVENT_LIMITS, exceededMcpEventDetailLimit } from "./limits.js";
 import type { McpEventRecord } from "./types.js";
 
 /**
@@ -16,7 +16,12 @@ export function boundedMcpEventDetail<T extends McpEventRecord>(
   const metadataLimit = exceededMcpEventDetailLimit(empty);
   if (metadataLimit) throw new RangeError(`MCP event detail metadata exceeds its budget: ${metadataLimit}`);
   if (text === null) return empty;
-  const points = Array.from(text);
+  // A literal JSON string cannot fit more UTF-16 units than this byte budget.
+  // Bound before materializing code points or rendering candidate prefixes.
+  let candidate = text.slice(0, EVENT_LIMITS.detailBytes);
+  const last = candidate.charCodeAt(candidate.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) candidate = candidate.slice(0, -1);
+  const points = Array.from(candidate);
   let low = 0, high = points.length;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);

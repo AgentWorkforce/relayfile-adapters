@@ -181,9 +181,7 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
     pageId,
     databaseId,
     connectionId: text(input.connectionId)!,
-    url: text(input.record.url)
-      ? Array.from(text(input.record.url)!).slice(0, 2048).join("")
-      : null,
+    url: text(input.record.url),
     eventType: input.eventType,
     summary:
       summaryPoints.length <= 200
@@ -264,7 +262,7 @@ function notionSummary(value: unknown): string {
 /** payload is the fetched Notion page; detail keeps a bounded snapshot. */
 const notionPageUpdatedBase = defineMcpEvent({
   providerId: "notion",
-  revision: 3,
+  revision: 4,
   nextSteps: NOTION_PAGE_UPDATED_NEXT_STEPS,
   sourceWebhookTypes: ["page.created", "page.content_updated", "page.properties_updated", "page.moved", "page.undeleted"],
   filters: [

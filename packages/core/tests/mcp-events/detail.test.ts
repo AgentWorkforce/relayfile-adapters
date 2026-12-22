@@ -48,3 +48,16 @@ test("metadata exceeding the budget is refused rather than shortened or omitted"
   assert.throws(() => boundedMcpEventDetail(null, (text, truncated) => ({ id, text, truncated })), /metadata exceeds.*65536/);
   assert.equal(id.length, 70000);
 });
+
+test("large inputs keep every selected-prefix probe within the output budget", () => {
+  const text = "x".repeat(5 * 1024 * 1024) + "😀";
+  let largestSelectedProbe = 0;
+  const detail = boundedMcpEventDetail(text, (prefix, truncated) => {
+    if (truncated) largestSelectedProbe = Math.max(largestSelectedProbe, prefix?.length ?? 0);
+    return { id: "i", text: prefix, truncated };
+  });
+  assert.ok(largestSelectedProbe <= EVENT_LIMITS.detailBytes);
+  assert.equal(exceededMcpEventDetailLimit(detail), null);
+  assert.ok(text.startsWith(String(detail.text)));
+  assert.doesNotMatch(String(detail.text), /[\uD800-\uDFFF]/u);
+});

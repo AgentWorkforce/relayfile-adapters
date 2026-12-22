@@ -21,6 +21,9 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Fixed
 
+- `@relayfile/adapter-core` raises MCP lists to 128 items and projects over-length non-matching display strings out of fields while retaining full detail and matching values.
+- `@relayfile/adapter-core` bounds selected detail-prefix probes before materializing code points for large inputs.
+- `@relayfile/adapter-notion` preserves full URLs in detail instead of clipping them; publishers omit over-length URL fields with a truncation marker.
 - `@relayfile/mcp-events` release tooling applies first-release holds consistently to legacy missing-package selection.
 - `@relayfile/mcp-events` missing-package releases retain the full internal dependency set when bumping versions, so artifact verification has every required tarball.
 
