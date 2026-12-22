@@ -1,14 +1,15 @@
 import {
-  MCP_EVENT_CATALOG,
-  MCP_EVENT_CATALOG_VERSION,
-  type McpEventDeclaration,
+  canonicalEventJson,
   type McpEventDefinition,
   type McpEventRecord,
 } from "@relayfile/adapter-core/mcp-events";
+import { MCP_EVENT_CATALOG, MCP_EVENT_CATALOG_VERSION } from "./catalog.generated.js";
 import { MCP_EVENT_DECLARATIONS } from "./registry.generated.js";
 
 export { MCP_EVENT_CATALOG_VERSION };
 export type { McpEventInput, McpEventOccurrence, McpEventRecord } from "@relayfile/adapter-core/mcp-events";
+
+export type RegisteredMcpEventDeclaration = (typeof MCP_EVENT_DECLARATIONS)[number];
 
 export interface McpEventRegistryEntry extends McpEventDefinition {
   readonly providerId: string;
@@ -20,10 +21,22 @@ export interface McpEventRegistryEntry extends McpEventDefinition {
   parseFilters(input: McpEventRecord): McpEventRecord;
   matches(filters: McpEventRecord, fields: McpEventRecord): boolean;
   /** Provider normalization, summary, source identity and full-detail functions. */
-  readonly declaration: McpEventDeclaration;
+  readonly declaration: RegisteredMcpEventDeclaration;
 }
 
 const packagesByName = new Map<string, string>(MCP_EVENT_CATALOG.map(entry => [entry.definition.name, entry.packageName]));
+for (const declaration of MCP_EVENT_DECLARATIONS) {
+  const metadata = MCP_EVENT_CATALOG.find(entry => entry.definition.name === declaration.definition.name);
+  if (!metadata || canonicalEventJson({
+    providerId: declaration.providerId, revision: declaration.revision,
+    nextSteps: declaration.nextSteps, sourceWebhookTypes: declaration.sourceWebhookTypes,
+    definition: declaration.definition,
+  }) !== canonicalEventJson({
+    providerId: metadata.providerId, revision: metadata.revision,
+    nextSteps: metadata.nextSteps, sourceWebhookTypes: metadata.sourceWebhookTypes,
+    definition: metadata.definition,
+  })) throw new Error(`MCP dependency does not match registry snapshot: ${declaration.definition.name}`);
+}
 const entries: readonly McpEventRegistryEntry[] = Object.freeze(
   MCP_EVENT_DECLARATIONS.map((declaration) => Object.freeze({
     ...declaration.definition,

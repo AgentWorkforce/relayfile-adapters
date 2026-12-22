@@ -53,7 +53,8 @@ for (const dirName of packageDirs) {
       const version = internalVersions.get(name);
       if (!version) continue;
 
-      const expectedRange = `^${version}`;
+      // The executable registry ships a tested release set, not independently upgradable providers.
+      const expectedRange = pkg.name === '@relayfile/mcp-events' ? version : `^${version}`;
       if (currentRange === expectedRange) continue;
 
       deps[name] = expectedRange;

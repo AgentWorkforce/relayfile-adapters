@@ -3,4 +3,4 @@ import type { McpEventDeclaration } from "@relayfile/adapter-core/mcp-events";
 import { mcpEvents as provider0 } from "@relayfile/adapter-github/mcp-events";
 import { mcpEvents as provider1 } from "@relayfile/adapter-notion/mcp-events";
 import { mcpEvents as provider2 } from "@relayfile/adapter-slack/mcp-events";
-export const MCP_EVENT_DECLARATIONS: readonly McpEventDeclaration[] = [...provider0, ...provider1, ...provider2];
+export const MCP_EVENT_DECLARATIONS = [...provider0, ...provider1, ...provider2] as const satisfies readonly McpEventDeclaration[];

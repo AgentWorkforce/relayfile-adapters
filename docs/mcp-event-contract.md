@@ -68,7 +68,7 @@ returns an entry or `undefined`. Each exposes `name`, short `description`, schem
 `parseFilters`, `matches`, and the complete executable `declaration`. The parser
 and matcher are the original provider functions, preserving existing canonical
 filters and subscription IDs. `catalogVersion` and the exported
-`MCP_EVENT_CATALOG_VERSION` are the same version used by the core catalogue.
+`MCP_EVENT_CATALOG_VERSION` identify the aggregate's own generated snapshot. The snapshot is generated alongside core metadata; a later core metadata update cannot silently relabel or invalidate an older registry.
 `envelope()` returns JSON-compatible flattened discovery entries with that version.
 
 `sourceWebhookTypes` names the provider families (GitHub, with an optional action
@@ -78,10 +78,22 @@ required below. The registry does not create subscriptions, fetch credentials,
 make network requests or touch the file tree at import time.
 
 Adding a provider declaration and running generation updates the aggregate's
-imports and dependency ranges. Consumers adopt it by bumping this one package;
+imports, snapshot and exact dependency versions. Consumers adopt it by bumping this one package;
 they do not add provider imports or copy schemas. Build all workspace packages
 before running generation, then reconcile `package-lock.json` if dependencies
 changed. Consumers of a provider alone may still use its direct export.
+
+The aggregate requires Node 22 or newer (matching core); its runtime also bundles
+for Workers. Its dependency versions form a tested release set. The publish
+workflow reconciles the lockfile, then installs and imports the actual candidate
+tarballs outside workspace links before publishing. A registry release with
+`version: none` is refused if the resolver skipped any of its exact dependencies;
+use a normal version bump to publish the complete set.
+
+The generated declaration array preserves provider extension types. A consumer
+can narrow `entry.declaration` with `"resolveArguments" in entry.declaration` and
+call Slack's typed resolver through the aggregate, without a provider import.
+The same approach retains other provider-specific normalization hooks.
 
 ## Provider exports and filters
 

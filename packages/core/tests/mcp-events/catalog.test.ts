@@ -181,8 +181,13 @@ test("generator detects drift, missing builds, invalid exports and duplicate nam
     assert.ok(ts.includes(version));
     const registry = join(root, "packages/mcp-events/src/registry.generated.ts");
     assert.ok((await readFile(registry, "utf8")).includes('"@relayfile/adapter-sample/mcp-events"'));
+    const snapshot = join(root, "packages/mcp-events/src/catalog.generated.ts");
+    assert.ok((await readFile(snapshot, "utf8")).includes(version));
+    await writeFile(snapshot, "stale");
+    await assert.rejects(writeMcpEventCatalog({ repoRoot: root, check: true }), /out of sync/);
+    await writeMcpEventCatalog({ repoRoot: root });
     const manifest = JSON.parse(await readFile(join(root, "packages/mcp-events/package.json"), "utf8"));
-    assert.deepEqual(manifest.dependencies, { "@relayfile/adapter-core": "^1.0.0", "@relayfile/adapter-sample": "^1.0.0" });
+    assert.deepEqual(manifest.dependencies, { "@relayfile/adapter-core": "1.0.0", "@relayfile/adapter-sample": "1.0.0" });
     await writeFile(registry, "stale");
     await assert.rejects(writeMcpEventCatalog({ repoRoot: root, check: true }), /out of sync/);
     await writeMcpEventCatalog({ repoRoot: root });

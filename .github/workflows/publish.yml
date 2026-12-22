@@ -100,6 +100,10 @@ jobs:
       - name: Sync internal dependency specifiers
         run: node scripts/sync-internal-dependencies.mjs
 
+      - name: Reconcile release lockfile
+        if: steps.resolve.outputs.packages != ''
+        run: npm install --package-lock-only --ignore-scripts
+
       - name: Prepare release notes and validate changelog
         id: changelog
         if: steps.resolve.outputs.packages != ''
@@ -122,6 +126,12 @@ jobs:
             mkdir -p "$RUNNER_TEMP/tarballs/$pkg"
             (cd "packages/$pkg" && npx --yes "npm@$NPM_PUBLISH_CLI_VERSION" pack --ignore-scripts --pack-destination "$RUNNER_TEMP/tarballs/$pkg")
           done
+
+      - name: Verify MCP registry release artifacts
+        if: steps.resolve.outputs.packages != ''
+        env:
+          RESOLVED_PACKAGES: ${{ steps.resolve.outputs.packages }}
+        run: node scripts/check-mcp-event-release.mjs "$RUNNER_TEMP/tarballs"
 
       - uses: actions/upload-artifact@v4
         if: steps.resolve.outputs.packages != ''

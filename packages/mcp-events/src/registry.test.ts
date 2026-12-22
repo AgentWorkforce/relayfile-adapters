@@ -35,3 +35,15 @@ test("registry aliases retain subscription canonicalization and matching", () =>
   assert.ok(branch.matches(branch.parseFilters({ repo: "acme/api" }), { repo: "acme/api", branch: "main", action: "created" }));
   assert.equal(branch.matches(branch.parseFilters({ repo: "acme/api" }), { repo: "acme/api", branch: "main", action: "updated" }), false);
 });
+
+
+test("aggregate retains the typed Slack resolver without provider imports", async () => {
+  const entry = MCP_EVENT_REGISTRY.get("slack.message.created")!;
+  const declaration = entry.declaration;
+  assert.ok("resolveArguments" in declaration);
+  const filters = await declaration.resolveArguments({ channel: "#updates", connectionId: "c" }, async query => {
+    assert.deepEqual(query, { channel: "updates", connectionId: "c" });
+    return { id: "C123" };
+  });
+  assert.ok(entry.matches(filters, { channel: "C123", channelName: null, connectionId: "c" }));
+});

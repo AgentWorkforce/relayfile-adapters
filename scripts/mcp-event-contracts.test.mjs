@@ -70,3 +70,25 @@ test("aggregate registry bundles for Workers and exports executable entries", as
   });
   assert.ok(Object.keys(result.metafile.inputs).every(path => !path.includes("node_modules/ajv/") && !path.endsWith("catalog-generator.js") && !path.endsWith("webhook-normalizer.js")));
 });
+
+
+test("aggregate snapshot is independent of a changed installed core catalogue", async () => {
+  const { MCP_EVENT_CATALOG_VERSION } = await import("@relayfile/mcp-events");
+  let replaced = false;
+  const result = await build({
+    absWorkingDir: repoRoot,
+    stdin: { contents: 'export * from "@relayfile/mcp-events";', resolveDir: repoRoot },
+    platform: "browser", bundle: true, format: "esm", treeShaking: false,
+    write: false,
+    plugins: [{ name: "future-core-catalogue", setup(builder) {
+      builder.onLoad({ filter: /core\/dist\/src\/mcp-events\/catalog\.generated\.js$/ }, () => {
+        replaced = true;
+        return { contents: 'export const MCP_EVENT_CATALOG = []; export const MCP_EVENT_CATALOG_VERSION = "future-core"; export const ADAPTERS_WITHOUT_MCP_EVENTS = [];', loader: "js" };
+      });
+    } }],
+  });
+  assert.ok(replaced);
+  const bundled = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`);
+  assert.equal(bundled.MCP_EVENT_REGISTRY.catalogVersion, MCP_EVENT_CATALOG_VERSION);
+  assert.equal(bundled.MCP_EVENT_REGISTRY.list().length, MCP_EVENT_CATALOG.length);
+});
