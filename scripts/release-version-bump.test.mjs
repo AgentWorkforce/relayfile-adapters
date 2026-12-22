@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,7 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const workflow = (await readFile(join(repoRoot, '.github/workflows/publish.yml'), 'utf8')).split('\n');
 const tsc = join(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin/tsc');
 const CORE = '@relayfile/adapter-core';
+const GUARD_STEP = 'Check packages build against this repository';
 const BUILD_STEP = 'Build packages with release versions';
 
 /** One publish.yml step: its line numbers, `if` and exact shell script. */
@@ -84,7 +85,9 @@ test('a registry release builds every package against the bumped workspace core'
       dependencies: Object.fromEntries(Object.entries(dependencies).filter(([dependency]) => names.has(dependency))),
     }));
     await mkdir(join(root, 'scripts'));
-    await copyFile(join(repoRoot, 'scripts/sync-internal-dependencies.mjs'), join(root, 'scripts/sync-internal-dependencies.mjs'));
+    for (const script of ['sync-internal-dependencies.mjs', 'check-workspace-links.mjs']) {
+      await copyFile(join(repoRoot, 'scripts', script), join(root, 'scripts', script));
+    }
     await writeJson(join(root, 'package.json'), { name: 'fixture', private: true, workspaces: ['packages/*'] });
     for (const [index, dir] of set.entries()) {
       const cwd = join(root, 'packages', dir);
@@ -140,6 +143,7 @@ test('a registry release builds every package against the bumped workspace core'
       await run('node', [tsc, '-p', 'tsconfig.json'], { cwd }).catch(({ stdout: output }) => failures.push(`${dir}: ${output.trim()}`));
     }
     assert.deepEqual(failures, []);
+    await run('bash', ['-c', step(GUARD_STEP).script], { cwd: root });
   } finally {
     registry?.close();
     registry?.closeAllConnections();
@@ -147,6 +151,29 @@ test('a registry release builds every package against the bumped workspace core'
   }
 });
 
-test('a dry run also builds the packages with their release versions', () => {
-  assert.doesNotMatch(step(BUILD_STEP).condition, /dry_run/);
+test('the release stops when a package has its own copy of a workspace package', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'release-links-')));
+  try {
+    await mkdir(join(root, 'scripts'));
+    await copyFile(join(repoRoot, 'scripts/check-workspace-links.mjs'), join(root, 'scripts/check-workspace-links.mjs'));
+    await mkdir(join(root, 'packages/core'), { recursive: true });
+    await mkdir(join(root, 'packages/gitlab'), { recursive: true });
+    await mkdir(join(root, 'node_modules/@relayfile'), { recursive: true });
+    await writeJson(join(root, 'packages/core/package.json'), { name: CORE, version: '0.2.0' });
+    await writeJson(join(root, 'packages/gitlab/package.json'), { name: '@relayfile/adapter-gitlab', version: '0.2.0', dependencies: { [CORE]: '^0.2.0' } });
+    const check = () => run('bash', ['-c', step(GUARD_STEP).script], { cwd: root });
+
+    await assert.rejects(check(), ({ stderr }) => /adapter-gitlab: @relayfile\/adapter-core is not installed/.test(stderr));
+    await symlink(join(root, 'packages/core'), join(root, 'node_modules', CORE));
+    assert.match((await check()).stdout, /All 1 dependencies/);
+    await mkdir(join(root, 'packages/gitlab/node_modules', CORE), { recursive: true });
+    await assert.rejects(check(), ({ stderr }) => /adapter-gitlab: @relayfile\/adapter-core comes from .*packages\/gitlab\/node_modules/.test(stderr));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a dry run also checks and builds the packages with their release versions', () => {
+  assert.ok(step('Reconcile release lockfile').start < step(GUARD_STEP).start && step(GUARD_STEP).start < step(BUILD_STEP).start);
+  for (const name of [GUARD_STEP, BUILD_STEP]) assert.doesNotMatch(step(name).condition, /dry_run/);
 });

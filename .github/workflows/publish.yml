@@ -107,6 +107,10 @@ jobs:
         if: steps.resolve.outputs.packages != ''
         run: npm install --package-lock-only --ignore-scripts
 
+      - name: Check packages build against this repository
+        if: steps.resolve.outputs.packages != ''
+        run: node scripts/check-workspace-links.mjs
+
       - name: Prepare release notes and validate changelog
         id: changelog
         if: steps.resolve.outputs.packages != ''
