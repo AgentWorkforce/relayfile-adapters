@@ -248,6 +248,10 @@ Declare the adapter's `supportedEvents()` (trigger names) and
 then regenerate the catalogs so persona authoring stays typed against them — see
 [Agent reference → Declared catalogs](agent-reference.md#declared-catalogs-triggers-scope-keys-writeback-paths-and-inbound-capabilities).
 
+## MCP events
+
+Adapters also own runtime-neutral MCP event declarations and a generated, versioned discovery catalogue. See the [MCP event contract](mcp-event-contract.md).
+
 ## Development
 ```bash
 npm install

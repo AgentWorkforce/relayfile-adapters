@@ -1,6 +1,6 @@
 # Relayfile Adapters
 
-Adapters translate the records and events in each connected service into Relayfile’s common file tree, so agents can use different tools in a consistent way.
+Adapters declare MCP events as well as translate the records and events in each connected service into Relayfile’s common file tree, so agents can use different tools in a consistent way.
 
 <p align="center">
   <img src="assets/banner.png" alt="Relayfile Adapters — map any SaaS into the relayfile filesystem" />
@@ -26,6 +26,8 @@ GitHub/GitLab/Slack/...
 ## Get started
 
 See the [repository guide](docs/repository-guide.md) for the supported setup, current limitations and technical reference.
+
+MCP event declarations, runtime helpers and the versioned discovery catalogue are described in [the MCP event contract](docs/mcp-event-contract.md).
 
 ## License
 

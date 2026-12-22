@@ -24,6 +24,7 @@ import {
   writeScopeKeyCatalog,
   writeWritebackPathCatalog,
   writeInboundCapabilityCatalog,
+  writeMcpEventCatalog,
 } from "@relayfile/adapter-core/generate";
 import {
   loadServiceSpecFromMapping,
@@ -67,6 +68,9 @@ async function main(argv: string[]): Promise<void> {
       return;
     case "writeback-paths":
       await handleWritebackPaths(args);
+      return;
+    case "mcp-events":
+      await handleMcpEvents(args);
       return;
     case "inbound":
       await handleInbound(args);
@@ -428,6 +432,8 @@ Commands:
   scope-keys check [--repo-root <path>]
   writeback-paths generate [--repo-root <path>]
   writeback-paths check [--repo-root <path>]
+  mcp-events generate [--repo-root <path>]
+  mcp-events check [--repo-root <path>]
   inbound generate [--repo-root <path>]
   inbound check [--repo-root <path>]
 `);
@@ -759,3 +765,15 @@ main(process.argv.slice(2)).catch((error: unknown) => {
   process.stderr.write(`${message}\n`);
   process.exit(1);
 });
+
+async function handleMcpEvents(args: string[]): Promise<void> {
+  const [command, ...rest] = args;
+  if (!command || command === "help") {
+    process.stdout.write("adapter-core mcp-events generate|check [--repo-root <path>]\n");
+    return;
+  }
+  if (command !== "generate" && command !== "check") throw new Error(`Unknown mcp-events command "${command}"`);
+  const flags = parseFlags(rest);
+  const result = await writeMcpEventCatalog({ repoRoot: readOptionalString(flags["repo-root"]), check: command === "check" });
+  process.stdout.write(`${JSON.stringify({ command, events: result.catalog.length, catalogVersion: result.catalogVersion })}\n`);
+}
