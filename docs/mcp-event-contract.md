@@ -390,7 +390,8 @@ snapshot keeps all identity, link and matching metadata. Repeated bodies are
 deduplicated into bounded primary `text`. Deduplication alone does not set
 `detail.truncated` when every distinct text still fits. Distinct parent description text uses
 the remaining budget under its original `pullRequest.body` or `issue.body` key;
-it never becomes a review/comment message. A null or empty primary stays so,
+it never becomes a review/comment message. If no parent text fits, its body key
+is omitted rather than presenting an empty description. A null or empty primary stays so,
 including an approval with no message.
 Slack preserves every metadata key and bounds only `text`. Whitespace-only Slack
 messages remain events and receive the summary `New Slack message`.

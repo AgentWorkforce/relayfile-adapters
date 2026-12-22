@@ -191,9 +191,10 @@ test("GitHub comments retain distinct parent context on every supported route", 
     ["github.pull_request", "issue_comment", "pullRequest"],
     ["github.issue", "issue_comment", "issue"],
   ]) {
-    for (const [parentBody, primary, shortened] of [
-      ["文".repeat(22500), "OK", true],
-      ["p".repeat(30000), "c".repeat(20000), false],
+    for (const [parentBody, primary, shortened, parentOmitted] of [
+      ["文".repeat(22500), "OK", true, false],
+      ["p".repeat(30000), "c".repeat(20000), false, false],
+      ["Parent description", "c".repeat(100000), true, true],
     ] as const) {
       const action = kind === "pull_request_review" ? "submitted" : "created";
       const parent = { number: 1, body: parentBody, html_url: "https://github.com/acme/api/issues/1",
@@ -206,11 +207,17 @@ test("GitHub comments retain distinct parent context on every supported route", 
       };
       const { event } = await envelope(name, { repo: "acme/api" }, input(`${kind}.${action}`, payload));
       const retained = event.detail[parentKey] as Record<string, unknown>;
-      assert.equal(event.detail.text, primary);
-      assert.equal(typeof retained.body, "string");
-      assert.ok(parentBody.startsWith(String(retained.body)));
-      if (shortened) assert.ok(String(retained.body).length > 0 && String(retained.body).length < parentBody.length);
-      else assert.equal(retained.body, parentBody);
+      if (parentOmitted) {
+        assert.ok(String(event.detail.text).length > 0 && String(event.detail.text).length < primary.length);
+        assert.ok(primary.startsWith(String(event.detail.text)));
+        assert.equal(Object.hasOwn(retained, "body"), false);
+      } else {
+        assert.equal(event.detail.text, primary);
+        assert.equal(typeof retained.body, "string");
+        assert.ok(parentBody.startsWith(String(retained.body)));
+        if (shortened) assert.ok(String(retained.body).length > 0 && String(retained.body).length < parentBody.length);
+        else assert.equal(retained.body, parentBody);
+      }
       assert.equal(event.detail.truncated === true, shortened);
       assert.equal(retained.number, 1);
       assert.equal(retained.url, parent.html_url);

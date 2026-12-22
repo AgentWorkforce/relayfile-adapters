@@ -210,7 +210,7 @@ export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }
     return {
       ...selected,
       text: primaryText,
-      ...(parentKey ? { [parentKey]: {
+      ...(parentKey && retainedParent ? { [parentKey]: {
         ...record(selected[parentKey]),
         [parentBodyKey]: retainedParent,
       } } : {}),
