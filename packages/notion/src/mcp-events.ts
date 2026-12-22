@@ -147,17 +147,18 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
     (version ? `${pageId}:${input.eventType}:${version}` : null);
   if (!identity) return null;
   const occurredAt = new Date(text(input.timestamp) ?? version ?? "");
-  const title =
-    text(input.record.title) ??
-    (Object.values(object(input.record.properties) ?? {})
-      .map(object)
-      .filter((property) => property?.type === "title")
-      .flatMap((property) =>
-        Array.isArray(property?.title) ? property.title : [],
-      )
-      .map((fragment) => text(object(fragment)?.plain_text) ?? "")
-      .join("") ||
-      "Untitled");
+  const titleFragments = Object.values(object(input.record.properties) ?? {})
+    .map(object)
+    .filter((property) => property?.type === "title")
+    .flatMap((property) =>
+      Array.isArray(property?.title) ? property.title : [],
+    )
+    .map((fragment) => {
+      const value = object(fragment)?.plain_text;
+      return typeof value === "string" ? value : "";
+    })
+    .join("");
+  const title = text(input.record.title) ?? text(titleFragments) ?? "Untitled";
   const summary =
     `${input.eventType === "page.created" ? "Created" : "Updated"}: ${title}`
       .replace(/\s+/g, " ")

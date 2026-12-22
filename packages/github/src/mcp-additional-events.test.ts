@@ -135,6 +135,7 @@ test("github.branch push-only creation/deletion and exact/prefix filters", async
     action: "created",
     actor: "k",
     headSha: "abc123",
+    previousSha: null,
     url: "https://github.com/AgentWorkforce/cloud/tree/release/One",
     summary: "k created branch release/One in AgentWorkforce/cloud",
   });
@@ -176,12 +177,23 @@ test("github.branch push-only creation/deletion and exact/prefix filters", async
     await branch.normalize({ ...branchInput, eventType: "create" }),
     null,
   );
-  assert.equal(
-    await branch.normalize({
-      ...branchInput,
-      payload: { ...branchInput.payload, created: false },
-    }),
-    null,
+  const updated = await branch.normalize({
+    ...branchInput,
+    payload: { ...branchInput.payload, created: false, before: "old-sha" },
+  });
+  assert.ok(updated);
+  assert.equal(updated.data.action, "updated");
+  assert.equal(updated.data.previousSha, "old-sha");
+  assert.equal(branch.matches(args, updated.data), false);
+  const updateArgs = branch.parseArguments({
+    repo: "AgentWorkforce/cloud",
+    actions: ["updated"],
+    branchPrefix: "release/*",
+  });
+  assert.equal(updateArgs.branchPrefix, "release/");
+  assert.ok(branch.matches(updateArgs, updated.data));
+  assert.throws(() =>
+    branch.parseArguments({ repo: "a/b", branch: "release/*" }),
   );
   assert.equal(
     await branch.normalize({

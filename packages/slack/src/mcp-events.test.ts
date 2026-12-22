@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { normalizeSlackWebhook } from "./webhook-normalizer.js";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { Ajv2020 as Ajv } from "ajv/dist/2020.js";
@@ -69,6 +70,7 @@ test("Slack stable installation/channel/timestamp identity dedupes retry and app
     (
       await event.normalize({
         ...input,
+        eventType: "app_mention",
         payload: { ...payload, _webhook: { eventType: "app_mention" } },
       })
     )?.sourceId,
@@ -81,6 +83,7 @@ test("Slack stable installation/channel/timestamp identity dedupes retry and app
   assert.equal(
     await event.normalize({
       ...input,
+      eventType: "message.updated",
       payload: { ...payload, _webhook: { eventType: "message.updated" } },
     }),
     null,
@@ -106,6 +109,7 @@ test("Slack native mention and connection filters match independently", async ()
   for (const eventType of ["app_mention", "app.mention"]) {
     const mention = await event.normalize({
       ...input,
+      eventType,
       payload: { ...payload, _webhook: { eventType } },
     });
     assert.ok(mention);
@@ -142,5 +146,48 @@ test("Slack mention evidence is native, never inferred from message text", async
       occurrence.data,
     ),
     false,
+  );
+});
+
+test("Slack declaration consumes actual adapter output and suppresses membership notices", async () => {
+  for (const type of ["message", "app_mention"]) {
+    const normalized = normalizeSlackWebhook({
+      type: "event_callback",
+      team_id: "T1",
+      event_id: "Ev1",
+      event_time: 1780648879,
+      event: {
+        type,
+        channel: "C123",
+        ts: payload.ts,
+        text: "hello",
+        user: "U1",
+      },
+    });
+    const occurrence = await event.normalize({
+      workspaceId: "w",
+      connectionId: "c",
+      ...normalized,
+    });
+    assert.ok(occurrence);
+    assert.equal(occurrence.data.mention, type === "app_mention");
+  }
+  for (const subtype of [
+    "channel_join",
+    "channel_leave",
+    "group_join",
+    "group_leave",
+    "channel_topic",
+  ]) {
+    assert.equal(
+      await event.normalize({ ...input, payload: { ...payload, subtype } }),
+      null,
+    );
+  }
+  assert.ok(
+    await event.normalize({
+      ...input,
+      payload: { ...payload, subtype: "bot_message" },
+    }),
   );
 });

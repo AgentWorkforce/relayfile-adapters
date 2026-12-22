@@ -64,6 +64,29 @@ const record = (value: unknown): Record<string, unknown> | null =>
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value.trim() : null;
 
+const NON_MESSAGE_SUBTYPES = new Set([
+  "channel_join",
+  "channel_leave",
+  "channel_name",
+  "channel_topic",
+  "channel_purpose",
+  "channel_archive",
+  "channel_unarchive",
+  "group_join",
+  "group_leave",
+  "group_name",
+  "group_topic",
+  "group_purpose",
+  "group_archive",
+  "group_unarchive",
+  "bot_add",
+  "bot_remove",
+  "pinned_item",
+  "unpinned_item",
+  "message_changed",
+  "message_deleted",
+]);
+
 function channelKey(value: string): string {
   return value.trim().replace(/^#/, "").toLowerCase();
 }
@@ -108,6 +131,8 @@ export function parseSlackMessageCreatedArguments(
 
 export type SlackMessageInput = {
   workspaceId: string;
+  /** Adapter-normalized event type; legacy callers may supply _webhook metadata. */
+  eventType?: string;
   /** Stable Slack connected-account identity when available. */
   connectionId?: string | null;
   record: Record<string, unknown>;
@@ -146,13 +171,15 @@ export async function slackMessageCreatedEventFrom(
   input: SlackMessageInput,
 ): Promise<SlackMessageCreatedEvent | null> {
   const webhook = record(input.record._webhook);
-  const eventType = text(webhook?.eventType);
+  const eventType = text(input.eventType) ?? text(webhook?.eventType);
   if (
     eventType !== "message.created" &&
     eventType !== "app_mention" &&
     eventType !== "app.mention"
   )
     return null;
+  const subtype = text(input.record.subtype);
+  if (subtype && NON_MESSAGE_SUBTYPES.has(subtype)) return null;
   const channel = text(input.record.channel);
   const messageId = text(input.record.ts);
   if (!channel || !messageId) return null;

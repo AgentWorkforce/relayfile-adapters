@@ -53,8 +53,8 @@ its matcher for both live delivery and replay.
 | --- | --- | --- |
 | `github.pull_request` | required `repo`; optional `pullNumber`, `events`, `actions` | Raw normalized GitHub webhook, including repository and PR/review/comment. `closed` matches merged PRs. |
 | `github.issue` | required `repo`; optional `issueNumber`, `actions`, `labels` (any label) | Plain issue or issue-comment webhook. PR comments belong only to `github.pull_request`; a removed label still matches. |
-| `github.branch` | required `repo`; optional exact `branch` or `branchPrefix`, `actions` | A `push` with branch `created`/`deleted`; tags and ordinary pushes are ignored. Default is created only. |
-| `slack.message.created` | required `channel`; optional `mention: true`, `connectionId` | Adapter-normalized message record with `_webhook.eventType` of `message.created`, `app.mention` or native `app_mention`. |
+| `github.branch` | required `repo`; optional exact `branch` or `branchPrefix`, `actions` | Branch `push` events with `created`/`updated`/`deleted`; tags are ignored. Default is created only; `updated` opts into pushes to existing branches. Wake data includes `previousSha`. |
+| `slack.message.created` | required `channel`; optional `mention: true`, `connectionId` | Adapter-normalized message record and top-level `eventType` of `message.created`, `app.mention` or native `app_mention`. |
 | `notion.page.updated` | `page` (UUID or Notion URL) or `database` (UUID) required; optional `connectionId`; page + database means AND | Fetched page record with upstream `eventType`; pass `timestamp` when edit time is absent. Created, edited, moved, restored and lock/unlock notifications are supported; deletions are ignored. |
 
 GitHub repo matching is case-insensitive; branch
@@ -89,3 +89,5 @@ by connection (or workspace fallback). Hosts own those storage guarantees.
 `npm run test:mcp-events` validates published discovery metadata against built
 executable exports, compiles both schemas and bundles every declaring package
 for Workers. Provider tests cover golden payloads, matching and stable IDs.
+
+Edited or dismissed GitHub reviews use an explicit upstream `timestamp` or a review `updated_at`; when neither exists their occurrence time is unknown, rather than backdating the edit to the original review submission.

@@ -6,7 +6,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Added
 
-- `@relayfile/adapter-github` adds runtime-neutral MCP declarations for pull-request activity, plain issues/comments and branch creation/deletion from push webhooks.
+- `@relayfile/adapter-github` adds runtime-neutral MCP declarations for pull-request activity, plain issues/comments and branch creation/updates/deletion from push webhooks.
 - `@relayfile/adapter-slack` adds the Slack message MCP declaration with native app-mention and connection filters, preserving stable message dedupe identity.
 - `@relayfile/adapter-notion` adds the Notion page update MCP declaration with page/database/connection filters and fetched-page detail.
 - `@relayfile/adapter-core` publishes the generated provider MCP catalogue alongside executable provider declarations.

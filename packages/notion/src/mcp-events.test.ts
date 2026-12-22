@@ -144,3 +144,34 @@ test("Notion title summary preserves emoji boundaries and distinguishes created 
   });
   assert.equal(created?.data.summary, "Created: Launch plan");
 });
+
+test("Formatted Notion titles retain whitespace at rich-text boundaries", async () => {
+  const occurrence = await event.normalize({
+    ...input,
+    payload: {
+      ...record,
+      title: undefined,
+      properties: {
+        Name: {
+          type: "title",
+          title: [{ plain_text: "Launch " }, { plain_text: "plan" }],
+        },
+      },
+    },
+  });
+  assert.ok(occurrence);
+  assert.equal(event.summarize(occurrence), "Updated: Launch plan");
+});
+
+test("Whitespace-only Notion titles use the untitled fallback", async () => {
+  const occurrence = await event.normalize({
+    ...input,
+    payload: {
+      ...record,
+      title: undefined,
+      properties: { Name: { type: "title", title: [{ plain_text: " " }] } },
+    },
+  });
+  assert.ok(occurrence);
+  assert.equal(event.summarize(occurrence), "Updated: Untitled");
+});

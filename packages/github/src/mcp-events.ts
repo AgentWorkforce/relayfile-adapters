@@ -1,4 +1,7 @@
-export { GitHubEventArgumentError, type GitHubEvent } from "./mcp-event-common.js";
+export {
+  GitHubEventArgumentError,
+  type GitHubEvent,
+} from "./mcp-event-common.js";
 import { githubIssueMcpEvent } from "./mcp-event-issue.js";
 import { githubBranchMcpEvent } from "./mcp-event-branch.js";
 export * from "./mcp-event-issue.js";
@@ -237,6 +240,7 @@ export function matchesGitHubPullRequestFilter(
 /** A GitHub webhook after Cloud's normalization (lib/integrations/github-relayfile.ts normalizeWebhook). */
 export type GitHubWebhookInput = {
   workspaceId: string;
+  timestamp?: string | null;
   /** `<x-github-event>.<action>`, e.g. pull_request.opened. */
   eventType: string;
   payload: Record<string, unknown>;
@@ -388,12 +392,16 @@ export async function githubPullRequestEventFrom(
   const base = record(pullRequest?.base);
   return {
     sourceId,
-    occurredAt: timestamp(
-      subject?.updated_at,
-      review?.submitted_at,
-      subject?.created_at,
-      pull?.updated_at,
-    ),
+    occurredAt:
+      kind === "pull_request_review" &&
+      (rawAction === "edited" || rawAction === "dismissed")
+        ? timestamp(input.timestamp, review?.updated_at)
+        : timestamp(
+            subject?.updated_at,
+            review?.submitted_at,
+            subject?.created_at,
+            pull?.updated_at,
+          ),
     match: { repo, pullNumber, event: kind, action },
     data: { repo, pullNumber, event: kind, action, actor, title, url, summary },
     detail: {

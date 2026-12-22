@@ -184,3 +184,24 @@ test("PR summaries and full-detail bodies preserve emoji at truncation boundarie
       value,
     );
 });
+
+test("Edited/dismissed reviews never masquerade as their original submission", async () => {
+  for (const action of ["edited", "dismissed"]) {
+    const update = {
+      ...input,
+      eventType: `pull_request_review.${action}`,
+      payload: {
+        ...input.payload,
+        action,
+        review: { body: "updated", submitted_at: "2020-01-01T00:00:00Z" },
+      },
+    };
+    assert.equal((await event.normalize(update))?.occurredAt, null);
+    assert.equal(
+      (
+        await event.normalize({ ...update, timestamp: "2026-12-01T00:00:00Z" })
+      )?.occurredAt?.toISOString(),
+      "2026-12-01T00:00:00.000Z",
+    );
+  }
+});
