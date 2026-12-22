@@ -6,7 +6,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Added
 
-- `@relayfile/mcp-events` adds a generated aggregate registry with executable provider parsers/matchers, versioned discovery snapshots, typed provider hooks and one dependency for consumers. Release artifacts are installed and imported before publishing.
+- `@relayfile/mcp-events` adds a generated aggregate registry with executable provider parsers/matchers, versioned discovery snapshots, typed provider hooks and one dependency for consumers. Release artifacts are installed and imported before publishing; the new package is held out of ordinary releases pending owner approval and npm setup.
 - `@relayfile/adapter-core` adds next-steps/source metadata and aggregate registry/dependency drift checks to MCP catalogue generation.
 
 - `@relayfile/adapter-github` adds runtime-neutral MCP declarations for pull-request activity, plain issues/comments and branch creation/updates/deletion from push webhooks.

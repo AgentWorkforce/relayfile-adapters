@@ -83,6 +83,13 @@ they do not add provider imports or copy schemas. Build all workspace packages
 before running generation, then reconcile `package-lock.json` if dependencies
 changed. Consumers of a provider alone may still use its direct export.
 
+The new aggregate is temporarily held from release in
+`scripts/resolve-publish-targets.mjs`. `all`, `missing` and group aliases skip it;
+naming `mcp-events` explicitly is refused. Remove that hold only in the PR carrying
+owner publish approval after npm first-release/trusted-publisher setup is ready.
+Unrelated releases continue normally; a `missing` run with nothing else new exits
+successfully without publishing.
+
 The aggregate requires Node 22 or newer (matching core); its runtime also bundles
 for Workers. Its dependency versions form a tested release set. The publish
 workflow reconciles the lockfile, then installs and imports the actual candidate

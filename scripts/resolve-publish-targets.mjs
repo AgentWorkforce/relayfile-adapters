@@ -20,6 +20,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..');
 const pkgsDir = join(repoRoot, 'packages');
 
+// Remove a first-release hold only in the PR carrying owner publish approval.
+const FIRST_RELEASE_HOLDS = new Map([
+  ['mcp-events', 'awaiting owner approval and npm trusted-publisher setup for its first release'],
+]);
+
 const GROUPS = {
   storage: ['azure-blob', 'box', 'dropbox', 'gcs', 'google-drive', 'onedrive', 's3', 'sharepoint'],
   messaging: ['gmail', 'slack', 'teams', 'telegram'],
@@ -35,7 +40,9 @@ const GROUPS = {
   social: ['x'],
 };
 
-export function listPublishablePackages() {
+// Changelog validation needs the complete inventory, including packages on hold.
+// Release selection explicitly requests the eligible subset below.
+export function listPublishablePackages({ includeHeld = true } = {}) {
   // This workflow only publishes the @relayfile/* adapter scope. Packages under
   // other scopes (e.g. @agentworkforce/persona-*) need different npm
   // credentials and have their own workflow (.github/workflows/publish-persona.yml),
@@ -49,6 +56,7 @@ export function listPublishablePackages() {
       return !pkg.private && pkg.name?.startsWith('@relayfile/');
     })
     .map((d) => d.name)
+    .filter((name) => includeHeld || !FIRST_RELEASE_HOLDS.has(name))
     .sort();
 }
 
@@ -70,7 +78,7 @@ function sortByInternalDependencies(packageDirs) {
   const nameToDir = new Map();
   const packages = new Map();
 
-  for (const dir of listPublishablePackages()) {
+  for (const dir of listPublishablePackages({ includeHeld: true })) {
     const pkg = readPackage(dir);
     packages.set(dir, pkg);
     if (pkg.name) {
@@ -86,6 +94,9 @@ function sortByInternalDependencies(packageDirs) {
     for (const name of dependencyNames(pkg)) {
       const depDir = nameToDir.get(name);
       if (!depDir || selectedSet.has(depDir)) continue;
+      if (FIRST_RELEASE_HOLDS.has(depDir)) {
+        throw new Error(`Cannot release "${dir}": dependency "${depDir}" is held, ${FIRST_RELEASE_HOLDS.get(depDir)}`);
+      }
 
       selectedSet.add(depDir);
       queue.push(depDir);
@@ -150,7 +161,7 @@ async function versionOnNpm(name, version) {
 }
 
 async function resolveMissing() {
-  const all = listPublishablePackages();
+  const all = listPublishablePackages({ includeHeld: false });
   const out = [];
   for (const dir of all) {
     const pkg = readPackage(dir);
@@ -178,7 +189,7 @@ async function main() {
     process.exit(2);
   }
 
-  const all = listPublishablePackages();
+  const all = listPublishablePackages({ includeHeld: false });
   const validNames = new Set(all);
   const tokens = input.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean);
 
@@ -187,7 +198,9 @@ async function main() {
   let includesMissingToken = false;
 
   for (const token of tokens) {
-    if (token === 'all') {
+    if (FIRST_RELEASE_HOLDS.has(token)) {
+      errors.push(`package "${token}" is held: ${FIRST_RELEASE_HOLDS.get(token)}; remove the hold only with owner publish approval`);
+    } else if (token === 'all') {
       all.forEach((p) => out.add(p));
     } else if (token === 'missing') {
       includesMissingToken = true;
@@ -195,6 +208,7 @@ async function main() {
       missing.forEach((p) => out.add(p));
     } else if (GROUPS[token]) {
       GROUPS[token].forEach((p) => {
+        if (FIRST_RELEASE_HOLDS.has(p)) return;
         if (!validNames.has(p)) {
           errors.push(`group "${token}" references unknown package "${p}"`);
           return;
@@ -213,6 +227,12 @@ async function main() {
     console.error(`valid packages: ${all.join(', ')}`);
     console.error(`valid groups: ${Object.keys(GROUPS).join(', ')}, all, missing`);
     process.exit(1);
+  }
+
+  if (out.size === 0 && includesMissingToken) {
+    console.error('nothing to publish');
+    process.stdout.write('packages=\n');
+    process.exit(0);
   }
 
   if (out.size === 0) {
