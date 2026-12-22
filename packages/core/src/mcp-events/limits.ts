@@ -8,12 +8,24 @@ export const EVENT_LIMITS = Object.freeze({
   listItems: 128,
   listItemBytes: 256,
   detailBytes: 65536,
+  recordRefUrlChars: 4096,
 });
 export const MCP_EVENT_SUMMARY_MAX_CHARS = 200;
 export type McpEventFieldValue = string | number | boolean | null | readonly string[];
 export type McpEventFields = Readonly<Record<string, McpEventFieldValue>>;
+export interface McpEventRecordRef {
+  readonly id?: string;
+  readonly url?: string;
+  readonly path?: string;
+}
+export interface McpEventProjectionOptions {
+  readonly summaryTruncated?: boolean;
+  readonly recordRef?: McpEventRecordRef;
+}
 export interface McpEventFieldProjection {
   fields: McpEventFields;
+  /** Projected reference when supplied; ids and paths are never cut or omitted. */
+  recordRef?: McpEventRecordRef;
   /** Send true at the envelope root, omit when false; detail.truncated is independent. */
   truncated: boolean;
 }
@@ -31,7 +43,7 @@ const exceedsBytes = (value: string, limit: number) => value.length > limit || b
 export function projectMcpEventFields(
   entry: { readonly filters: readonly McpEventFilterRule[] },
   values: Readonly<Record<string, unknown>>,
-  presentation: { readonly summaryTruncated?: boolean } = {},
+  presentation: McpEventProjectionOptions = {},
 ): McpEventFieldProjection {
   // Reserved wire metadata is a shape error (400), not an over-limit field
   // (413) or evidence that the provider summary/detail was shortened.
@@ -51,7 +63,16 @@ export function projectMcpEventFields(
   }
   const limit = exceededMcpEventFieldLimit(fields);
   if (limit) throw new RangeError(limit);
-  return { fields: fields as McpEventFields, truncated };
+  let recordRef: McpEventRecordRef | undefined;
+  if (presentation.recordRef !== undefined) {
+    const { url, ...identity } = presentation.recordRef;
+    // Match Control's string.max(4096): UTF-16 units, not encoded URL bytes.
+    if (typeof url === "string" && url.length > EVENT_LIMITS.recordRefUrlChars) {
+      recordRef = identity;
+      truncated = true;
+    } else recordRef = { ...presentation.recordRef };
+  }
+  return { fields: fields as McpEventFields, ...(recordRef !== undefined ? { recordRef } : {}), truncated };
 }
 
 /** Never truncate match fields: truncation can change which subscriptions match. */

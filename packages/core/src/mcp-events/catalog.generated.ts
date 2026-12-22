@@ -1454,7 +1454,7 @@ export const MCP_EVENT_CATALOG = [
     }
   }
 ] as const satisfies readonly McpEventCatalogEntry[];
-export const MCP_EVENT_CATALOG_VERSION = "705d51c5e1e3ebf7a101ca84efcf8a4946702ea26668a801d8d3a0374ed84109";
+export const MCP_EVENT_CATALOG_VERSION = "97bab04c9b2fb67d6652cf1087f1c63478b3ccebf48045c081a1a88a17083887";
 export const ADAPTERS_WITHOUT_MCP_EVENTS = [
   "@relayfile/adapter-airtable",
   "@relayfile/adapter-asana",

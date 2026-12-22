@@ -59,3 +59,23 @@ test("projection refuses reserved truncated input before field quotas or omissio
   assert.equal(projected.truncated, true);
   assert.equal(Object.hasOwn(projected.fields, "truncated"), false);
 });
+
+test("record reference URL is retained at 4096 and omitted at 4097 without changing identity", () => {
+  const id = "i".repeat(512);
+  for (const url of ["u".repeat(4096), "u".repeat(4097), "😀".repeat(2048), "😀".repeat(2048) + "x"]) {
+    const recordRef = Object.freeze({ id, path: "/provider/full-record", url });
+    const detail = { url, id, text: "full record" };
+    const omitted = url.length > 4096;
+    for (const summaryTruncated of [false, true]) {
+      const result = projectMcpEventFields(entry, { id: "i" }, { recordRef, summaryTruncated });
+      assert.deepEqual(result.recordRef, { id, path: recordRef.path, ...(!omitted ? { url } : {}) });
+      assert.equal(result.truncated, summaryTruncated || omitted);
+      assert.equal(Object.hasOwn(result.fields, "recordRef"), false);
+      assert.equal(Object.hasOwn(result.fields, "truncated"), false);
+      assert.equal(detail.url, url);
+      assert.equal(recordRef.url, url);
+      assert.notEqual(result.recordRef, recordRef);
+    }
+  }
+  assert.equal(Object.hasOwn(projectMcpEventFields(entry, { id: "i" }), "recordRef"), false);
+});

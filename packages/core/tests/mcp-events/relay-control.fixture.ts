@@ -1,4 +1,4 @@
-// Matching rules: pinned source below. Limits: adapters#349 / relay-control#604 ruling.
+// Matching rules: pinned source below. Limits: adapters#349 / relay-control#604 ruling, including recordRef URL follow-up.
 export const RELAY_CONTROL_FIXTURE = {
   "source": "AgentWorkforce/relay-control@2e1426f8d36e7e4cb9139af32fc2a55f4150b51d",
   "events": {
@@ -155,6 +155,7 @@ export const RELAY_CONTROL_FIXTURE = {
     "stringBytes": 1024,
     "listItems": 128,
     "listItemBytes": 256,
-    "detailBytes": 65536
+    "detailBytes": 65536,
+    "recordRefUrlChars": 4096
   }
 } as const;

@@ -1453,7 +1453,7 @@
       }
     }
   ],
-  "catalogVersion": "705d51c5e1e3ebf7a101ca84efcf8a4946702ea26668a801d8d3a0374ed84109",
+  "catalogVersion": "97bab04c9b2fb67d6652cf1087f1c63478b3ccebf48045c081a1a88a17083887",
   "adaptersWithoutMcpEvents": [
     "@relayfile/adapter-airtable",
     "@relayfile/adapter-asana",
@@ -1506,7 +1506,8 @@
     "stringBytes": 1024,
     "listItems": 128,
     "listItemBytes": 256,
-    "detailBytes": 65536
+    "detailBytes": 65536,
+    "recordRefUrlChars": 4096
   },
   "summaryMaxChars": 200
 }

@@ -57,10 +57,13 @@ if (!entry) throw new Error("Unknown MCP event");
 const filters = entry.parseFilters(subscriptionArguments);
 const occurrence = await entry.declaration.normalize(authorizedInput);
 if (occurrence && entry.matches(filters, occurrence.data)) {
-  const { fields, truncated } = entry.projectFields(occurrence.data, occurrence);
+  const { fields, recordRef, truncated } = entry.projectFields(occurrence.data, {
+    ...occurrence,
+    recordRef: providerRecordRef, // Optional { id, url, path }; full URL stays in detail.
+  });
   const detail = entry.declaration.detail(occurrence);
   const wake = entry.declaration.payload(occurrence, inboxName);
-  // Persist fields + detail. Send ...(truncated ? { truncated: true } : {})
+  // Persist projected fields + recordRef and full detail. Send ...(truncated ? { truncated: true } : {})
   // at the envelope root, never inside fields. Leave detail.truncated alone.
 }
 ```
@@ -228,7 +231,7 @@ false-to-true merge on a repeated `sourceId`. Hosts retain all other immutable
 fields and only enqueue subscriptions newly matched by that upgrade. No other
 field is currently upgradable.
 
-Both imports export `EVENT_LIMITS` with these exact UTF-8 limits:
+Both imports export `EVENT_LIMITS` with these exact bounds (byte limits use UTF-8):
 
 | Property | Limit |
 | --- | ---: |
@@ -238,6 +241,7 @@ Both imports export `EVENT_LIMITS` with these exact UTF-8 limits:
 | `listItems` | 128 |
 | `listItemBytes` | 256 |
 | `detailBytes` | 65536 |
+| `recordRefUrlChars` | 4096 UTF-16 code units, matching Control string length |
 
 Fields may contain strings, finite numbers, booleans, null, or flat string lists.
 The fields/detail byte limits measure serialized JSON. Matching fields are
@@ -245,7 +249,7 @@ refused when oversized, never cut: cutting them could change matching.
 `exceededMcpEventFieldLimit` and `exceededMcpEventDetailLimit` return a reason or
 null. `MCP_EVENT_SUMMARY_MAX_CHARS` is 200, separate from the byte limits.
 Before quota validation, publishers call `entry.projectFields(occurrence.data, occurrence)`
-(or `projectMcpEventFields(entry, values, occurrence)` from core). It returns `{ fields,
+(or `projectMcpEventFields(entry, values, occurrence)` from core). It returns `{ fields, recordRef?,
 truncated }`. Every field named by any filter rule survives unchanged; oversized
 matching values still fail. A non-matching string over 1,024 UTF-8 bytes is
 omitted from fields and sets `truncated: true`, rather than cutting the string
@@ -258,6 +262,14 @@ adapter-shortened summary; already-shortened strings alone cannot reveal this.
 Hosts supply summary/agent through their normal envelope/wake path. Send
 `truncated: true` at the envelope root when the returned flag is true and omit
 the root key when false; never send false or place the marker in `fields`.
+When the host has a record reference, pass `{ ...occurrence, recordRef }` as
+presentation metadata. The returned `recordRef` keeps `id` and `path` unchanged;
+its `url` stays whole through 4,096 UTF-16 code units and is omitted above that
+limit, setting the same root marker. Never send the original reference after
+projection, and retain its full URL in detail. The caller's reference/data/detail
+are not mutated. An absent reference remains absent. This follows #349's
+record-reference ruling and avoids a permanent 400 for an over-length display
+link. Reference identity and shape validation remain the host's responsibility.
 Any later host summary cut also sets that root marker. `detail.truncated` (or
 Notion's `detail.record.truncated`) is independent: leave it inside detail,
 and never OR a detail-only cut into the root marker.
