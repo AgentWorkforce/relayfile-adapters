@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Ajv2020 as Ajv } from "ajv/dist/2020.js";
+import { mcpEvents } from "../src/mcp-events.js";
+import type { McpEventInput } from "@relayfile/adapter-core/mcp-events";
+const fixtures = [
+  {
+    eventType: "merge_request.open",
+    payload: {
+      object_kind: "merge_request",
+      project: { path_with_namespace: "Team/Repo" },
+      object_attributes: {
+        iid: 42,
+        title: "Ship it",
+        description: "Review me",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+      user: { username: "k" },
+    },
+  },
+];
+const expected = [
+  {
+    project: "Team/Repo",
+    mergeRequest: 42,
+    action: "open",
+    title: "Ship it",
+    url: null,
+    actor: "k",
+    connectionId: "c",
+    summary: "k opened Team/Repo!42: Ship it",
+    agent: "inbox",
+  },
+];
+for (const [index, event] of mcpEvents.entries()) {
+  test(`${event.definition.name} golden schemas, matching, summaries and detail`, async () => {
+    const ajv = new Ajv({ strict: false });
+    const args = event.parseArguments({
+      project: "Team/Repo",
+      mergeRequest: 42,
+    });
+    assert.ok(ajv.compile(event.definition.inputSchema)(args));
+    const occurrence = await event.normalize({
+      workspaceId: "w",
+      connectionId: "c",
+      ...fixtures[index],
+    } as McpEventInput);
+    assert.ok(occurrence);
+    assert.deepEqual(event.payload(occurrence, "inbox"), expected[index]);
+    assert.ok(
+      ajv.compile(event.definition.payloadSchema)(
+        event.payload(occurrence, "inbox"),
+      ),
+    );
+    assert.ok(event.matches(args, occurrence.data));
+    assert.equal(
+      event.matches({ project: "elsewhere/repo" }, occurrence.data),
+      false,
+    );
+    assert.equal(
+      event.matches({ ...args, connectionId: "other" }, occurrence.data),
+      false,
+    );
+    assert.ok(event.summarize(occurrence).length <= 200);
+    assert.ok(event.detail(occurrence));
+    assert.equal(
+      occurrence.occurredAt?.toISOString(),
+      "2026-12-01T00:00:00.000Z",
+    );
+    if (index === 0)
+      assert.equal(
+        event.summarize(occurrence),
+        "k opened Team/Repo!42: Ship it",
+      );
+  });
+  test(`${event.definition.name} retry dedupe, connection scope and unrelated events`, async () => {
+    const input = {
+      workspaceId: "w",
+      connectionId: "c",
+      ...fixtures[index],
+    } as McpEventInput;
+    const first = await event.normalize(input);
+    assert.ok(first);
+    assert.equal((await event.normalize(input))?.sourceId, first.sourceId);
+    assert.notEqual(
+      (await event.normalize({ ...input, connectionId: "other" }))?.sourceId,
+      first.sourceId,
+    );
+    assert.notEqual(
+      (await event.normalize({ ...input, deliveryId: "a" }))?.sourceId,
+      (await event.normalize({ ...input, deliveryId: "b" }))?.sourceId,
+    );
+    assert.equal(
+      await event.normalize({ ...input, eventType: "unrelated.created" }),
+      null,
+    );
+    assert.equal(await event.normalize({ ...input, payload: {} }), null);
+    assert.throws(() => event.parseArguments({}));
+    assert.throws(() => event.parseArguments({ unknown: true }));
+  });
+}

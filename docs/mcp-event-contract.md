@@ -125,8 +125,12 @@ for both live delivery and replay.
 | `github.branch` | required `repo`; optional exact `branch` or `branchPrefix`, `actions` | Branch `push` events with `created`/`updated`/`deleted`; tags are ignored. Default is created only; `updated` opts into pushes to existing branches. Wake data includes `previousSha`. |
 | `slack.message.created` | required `channel`; optional `mention: true`, `connectionId` | Adapter-normalized message record and top-level `eventType` of `message.created`, `app.mention` or native `app_mention`. |
 | `notion.page.updated` | `page` (UUID or Notion URL) or `database` (UUID) required; optional `connectionId`; page + database means AND | Fetched page record with upstream `eventType`; pass `timestamp` when edit time is absent. Created, edited, moved and restored notifications are supported; deletions and lock/unlock notices are ignored. |
+| `linear.issue`, `linear.comment` | `issue` or `project` required; optional `actions`, `connectionId` | Linear webhook envelope retaining `data`. Actions: create, update, remove. |
+| `jira.issue`, `jira.comment` | `issue` or `project` required; optional `actions`, `connectionId` | Raw Jira envelope, or normalized issue record. Comment envelopes must retain parent issue metadata or `issueId`; missing parent IDs are ignored. |
+| `gitlab.merge_request` | required namespace `project`; optional `mergeRequest`, `actions`, `connectionId` | Existing merge-request webhook with `object_attributes` and project metadata. |
 
-GitHub repo matching is case-insensitive; branch
+Jira filters accept issue ID/key and project ID/key. Linear filters accept issue
+ID/identifier and project ID. GitHub repo matching is case-insensitive; branch
 names preserve Git's case sensitivity. Connection filters narrow a subscription,
 but hosts still authenticate and authorize the connection and workspace before
 normalization or discovery. Never use the matcher as an authorization boundary.
