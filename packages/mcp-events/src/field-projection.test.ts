@@ -40,3 +40,15 @@ test("normalized Notion URLs are kept at 1024 bytes and omitted above without cu
     assert.ok(entry.matches(entry.parseFilters({ page: pageId, connectionId: "n" }), projected.fields));
   }
 });
+
+test("registry projection rejects a reserved field without treating it as presentation evidence", () => {
+  for (const entry of MCP_EVENT_REGISTRY.list()) {
+    for (const truncated of [true, false]) {
+      assert.throws(() => entry.projectFields({ truncated }), error =>
+        error instanceof TypeError && error.message === "fields: truncated is reserved");
+    }
+    const projected = entry.projectFields({}, { summaryTruncated: true });
+    assert.equal(projected.truncated, true);
+    assert.equal(Object.hasOwn(projected.fields, "truncated"), false);
+  }
+});

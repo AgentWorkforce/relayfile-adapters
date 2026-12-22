@@ -45,3 +45,17 @@ test("summary provenance combines with omitted fields without consulting detail"
     }
   }
 });
+
+test("projection refuses reserved truncated input before field quotas or omission", () => {
+  for (const filters of [[], [{ argument: "bad", fields: ["truncated"] }]]) {
+    for (const value of [true, false, null, undefined, "x".repeat(1025)]) {
+      assert.throws(() => projectMcpEventFields({ filters }, { id: "i", truncated: value }), error =>
+        error instanceof TypeError && error.message === "fields: truncated is reserved");
+    }
+  }
+  const values = Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`key${i}`, null]));
+  const projected = projectMcpEventFields({ filters: [] }, values, { summaryTruncated: true });
+  assert.equal(Object.keys(projected.fields).length, 32);
+  assert.equal(projected.truncated, true);
+  assert.equal(Object.hasOwn(projected.fields, "truncated"), false);
+});

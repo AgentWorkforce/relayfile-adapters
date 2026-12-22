@@ -33,6 +33,9 @@ export function projectMcpEventFields(
   values: Readonly<Record<string, unknown>>,
   presentation: { readonly summaryTruncated?: boolean } = {},
 ): McpEventFieldProjection {
+  // Reserved wire metadata is a shape error (400), not an over-limit field
+  // (413) or evidence that the provider summary/detail was shortened.
+  if (Object.hasOwn(values, "truncated")) throw new TypeError("fields: truncated is reserved");
   const matching = new Set(entry.filters.flatMap(rule => [...rule.fields]));
   const fields: Record<string, unknown> = Object.create(null);
   let truncated = presentation.summaryTruncated === true;
