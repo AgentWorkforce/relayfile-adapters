@@ -8,6 +8,7 @@ import {
   eventHash,
   canonicalEventJson,
   shortSummary,
+  shortSummaryWithTruncation,
   truncateEventText,
 } from "../../src/mcp-events/types.js";
 import {
@@ -32,6 +33,16 @@ test("runtime helpers preserve canonical cloud SHA-256 source identity and bound
   );
   const body = truncateEventText("x".repeat(15998) + "😀tail", 16000);
   assert.equal(new TextDecoder().decode(new TextEncoder().encode(body)), body);
+});
+test("summary builders report only limit cuts and preserve surrogate pairs", () => {
+  for (const value of ["x".repeat(200), "x".repeat(198) + "😀"]) {
+    assert.deepEqual(shortSummaryWithTruncation(value), { summary: value, truncated: false });
+    const result = shortSummaryWithTruncation(value + "x");
+    assert.equal(result.truncated, true);
+    assert.equal(result.summary, shortSummary(value + "x"));
+    assert.equal(new TextDecoder().decode(new TextEncoder().encode(result.summary)), result.summary);
+  }
+  assert.deepEqual(shortSummaryWithTruncation("x" + " ".repeat(201)), { summary: "x", truncated: false });
 });
 const schema = { type: "object", properties: {} };
 const payloadSchema = {

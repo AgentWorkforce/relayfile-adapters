@@ -49,3 +49,19 @@ test("aggregate retains the typed Slack resolver without provider imports", asyn
   });
   assert.ok(entry.matches(filters, { channel: "C123", channelName: null, connectionId: "c" }));
 });
+
+
+test("aggregate retains typed Linear parent-context normalization", async () => {
+  const entry = MCP_EVENT_REGISTRY.get("linear.comment")!;
+  const declaration = entry.declaration;
+  assert.ok("normalizeWithIssue" in declaration);
+  const occurrence = await declaration.normalizeWithIssue({
+    workspaceId: "w", connectionId: "c", eventType: "comment.update",
+    payload: { data: { id: "comment-1", issue: { id: "issue-1", identifier: "ENG-1" }, body: "Review me" } },
+  }, async query => {
+    assert.deepEqual(query, { workspaceId: "w", connectionId: "c", issueId: "issue-1" });
+    return { id: "issue-1", projectId: "p" };
+  });
+  assert.ok(occurrence);
+  assert.ok(entry.matches(entry.parseFilters({ project: "p" }), occurrence.data));
+});

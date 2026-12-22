@@ -1,16 +1,55 @@
+import type { McpEventFilterRule } from "./types.js";
+
 /** Shared with the provider-event envelope. Measured in UTF-8 JSON bytes where stated. */
 export const EVENT_LIMITS = Object.freeze({
   fieldKeys: 32,
   fieldsBytes: 8192,
   stringBytes: 1024,
-  listItems: 64,
+  listItems: 128,
   listItemBytes: 256,
   detailBytes: 65536,
 });
 export const MCP_EVENT_SUMMARY_MAX_CHARS = 200;
 export type McpEventFieldValue = string | number | boolean | null | readonly string[];
 export type McpEventFields = Readonly<Record<string, McpEventFieldValue>>;
+export interface McpEventFieldProjection {
+  fields: McpEventFields;
+  /** Send true at the envelope root, omit when false; detail.truncated is independent. */
+  truncated: boolean;
+}
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
+// UTF-8 needs at least one byte per UTF-16 unit. Avoid encoding huge values
+// merely to establish that they exceed a small transport quota.
+const exceedsBytes = (value: string, limit: number) => value.length > limit || bytes(value) > limit;
+
+/**
+ * Project normalized data to envelope fields without changing matching values.
+ * Envelope-owned agent/summary/text stay outside fields. Full data and detail
+ * remain with the caller; over-length display strings are omitted, never cut.
+ * Hosts retain schema validation before applying these quota checks.
+ */
+export function projectMcpEventFields(
+  entry: { readonly filters: readonly McpEventFilterRule[] },
+  values: Readonly<Record<string, unknown>>,
+  presentation: { readonly summaryTruncated?: boolean } = {},
+): McpEventFieldProjection {
+  const matching = new Set(entry.filters.flatMap(rule => [...rule.fields]));
+  const fields: Record<string, unknown> = Object.create(null);
+  let truncated = presentation.summaryTruncated === true;
+  for (const [key, value] of Object.entries(values)) {
+    if (!matching.has(key)) {
+      if (["agent", "summary", "text"].includes(key)) continue;
+      if (typeof value === "string" && exceedsBytes(value, EVENT_LIMITS.stringBytes)) {
+        truncated = true;
+        continue;
+      }
+    }
+    fields[key] = value;
+  }
+  const limit = exceededMcpEventFieldLimit(fields);
+  if (limit) throw new RangeError(limit);
+  return { fields: fields as McpEventFields, truncated };
+}
 
 /** Never truncate match fields: truncation can change which subscriptions match. */
 export function exceededMcpEventFieldLimit(fields: Readonly<Record<string, unknown>>): string | null {
@@ -21,7 +60,7 @@ export function exceededMcpEventFieldLimit(fields: Readonly<Record<string, unkno
     if (value === null || typeof value === "boolean") continue;
     if (typeof value === "number" && Number.isFinite(value)) continue;
     if (typeof value === "string") {
-      if (bytes(value) > EVENT_LIMITS.stringBytes) return `fields: ${EVENT_LIMITS.stringBytes} bytes per string`;
+      if (exceedsBytes(value, EVENT_LIMITS.stringBytes)) return `fields: ${EVENT_LIMITS.stringBytes} bytes per string`;
     } else if (Array.isArray(value)) {
       if (value.some(item => typeof item !== "string")) return "fields: lists must contain only strings";
     } else return "fields: values must be scalars or flat string lists";
@@ -30,9 +69,9 @@ export function exceededMcpEventFieldLimit(fields: Readonly<Record<string, unkno
   // scalar strings, list counts, list items, then the serialized envelope.
   const lists = values.filter((value): value is string[] => Array.isArray(value));
   if (lists.some(value => value.length > EVENT_LIMITS.listItems)) return `fields: ${EVENT_LIMITS.listItems} items per list`;
-  if (lists.some(value => value.some(item => bytes(item) > EVENT_LIMITS.listItemBytes))) return `fields: ${EVENT_LIMITS.listItemBytes} bytes per list item`;
+  if (lists.some(value => value.some(item => exceedsBytes(item, EVENT_LIMITS.listItemBytes)))) return `fields: ${EVENT_LIMITS.listItemBytes} bytes per list item`;
   try {
-    return bytes(JSON.stringify(fields)) > EVENT_LIMITS.fieldsBytes ? `fields: ${EVENT_LIMITS.fieldsBytes} bytes` : null;
+    return exceedsBytes(JSON.stringify(fields), EVENT_LIMITS.fieldsBytes) ? `fields: ${EVENT_LIMITS.fieldsBytes} bytes` : null;
   } catch { return "fields: must be JSON serializable"; }
 }
 export function exceededMcpEventDetailLimit(detail: unknown): string | null {
@@ -40,6 +79,6 @@ export function exceededMcpEventDetailLimit(detail: unknown): string | null {
   try {
     const serialized = JSON.stringify(detail);
     if (serialized === undefined) return "detail: must be JSON serializable";
-    return bytes(serialized) > EVENT_LIMITS.detailBytes ? `detail: ${EVENT_LIMITS.detailBytes} bytes` : null;
+    return exceedsBytes(serialized, EVENT_LIMITS.detailBytes) ? `detail: ${EVENT_LIMITS.detailBytes} bytes` : null;
   } catch { return "detail: must be JSON serializable"; }
 }

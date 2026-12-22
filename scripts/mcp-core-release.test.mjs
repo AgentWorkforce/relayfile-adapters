@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkMcpEventRelease } from './check-mcp-event-release.mjs';
 
 test('core-only release neither selects nor bumps the aggregate and keeps its snapshot', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'mcp core-only '));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'mcp core-only ')));
   try {
     for (const path of ['scripts', 'packages/core', 'packages/mcp-events/src']) await mkdir(join(root, path), { recursive: true });
     for (const script of ['resolve-publish-targets.mjs', 'sync-internal-dependencies.mjs'])

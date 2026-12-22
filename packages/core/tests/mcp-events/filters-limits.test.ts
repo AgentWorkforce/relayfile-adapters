@@ -50,8 +50,8 @@ test("field limits count UTF-8, JSON overhead and flat scalar/list types without
   assert.equal(exceededMcpEventFieldLimit({ string: "😀".repeat(256), number: 1, bool: false, nil: null, list: ["😀".repeat(64)] }), null);
   assert.match(exceededMcpEventFieldLimit({ value: "😀".repeat(257) })!, /1024/);
   assert.match(exceededMcpEventFieldLimit({ value: ["😀".repeat(65)] })!, /256/);
-  assert.equal(exceededMcpEventFieldLimit({ value: Array(64).fill("x") }), null);
-  assert.match(exceededMcpEventFieldLimit({ value: Array(65).fill("x") })!, /64 items/);
+  assert.equal(exceededMcpEventFieldLimit({ value: Array(128).fill("x") }), null);
+  assert.match(exceededMcpEventFieldLimit({ value: Array(129).fill("x") })!, /128 items/);
   assert.match(exceededMcpEventFieldLimit(Object.fromEntries(Array.from({ length: 33 }, (_, index) => [`k${index}`, null])))!, /32 keys/);
   assert.match(exceededMcpEventFieldLimit(Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`k${index}`, "x".repeat(1024)])))!, /8192 bytes/);
   for (const value of [{ nested: true }, [["nested"]], [1], undefined, NaN, Infinity, 1n]) assert.ok(exceededMcpEventFieldLimit({ value }));
@@ -59,13 +59,13 @@ test("field limits count UTF-8, JSON overhead and flat scalar/list types without
 
 test("multiple field violations preserve Control's public size-limit priority", () => {
   for (const fields of [
-    { list: Array(65).fill("x"), scalar: "x".repeat(1025) },
-    { scalar: "x".repeat(1025), list: Array(65).fill("x") },
+    { list: Array(129).fill("x"), scalar: "x".repeat(1025) },
+    { scalar: "x".repeat(1025), list: Array(129).fill("x") },
   ]) assert.equal(exceededMcpEventFieldLimit(fields), "fields: 1024 bytes per string");
   for (const fields of [
-    { item: ["x".repeat(257)], list: Array(65).fill("x") },
-    { list: Array(65).fill("x"), item: ["x".repeat(257)] },
-  ]) assert.equal(exceededMcpEventFieldLimit(fields), "fields: 64 items per list");
+    { item: ["x".repeat(257)], list: Array(129).fill("x") },
+    { list: Array(129).fill("x"), item: ["x".repeat(257)] },
+  ]) assert.equal(exceededMcpEventFieldLimit(fields), "fields: 128 items per list");
 });
 
 test("detail limits use serialized JSON bytes and reject non-serializable data", () => {

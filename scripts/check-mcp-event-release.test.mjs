@@ -29,7 +29,7 @@ async function fixture({ missingCoreExport = false } = {}) {
 import { marker } from '@relayfile/adapter-core/mcp-events';
 if (marker !== 'candidate-core') throw new Error('Wrong core artifact');
 const entry = { name: 'sample.updated', nextSteps: 'Read detail', sourceWebhookTypes: ['updated'],
-  parseFilters: args => args, matches: () => true, declaration: { normalize: async () => null, detail: event => event } };
+  parseFilters: args => args, matches: () => true, projectFields: fields => ({ fields, truncated: false }), declaration: { normalize: async () => null, detail: event => event } };
 export const MCP_EVENT_CATALOG_VERSION = 'fixture-version';
 export const MCP_EVENT_REGISTRY = { catalogVersion: MCP_EVENT_CATALOG_VERSION, list: () => [entry],
   get: name => name === entry.name ? entry : undefined, envelope: () => ({ catalogVersion: MCP_EVENT_CATALOG_VERSION, events: [entry] }) };

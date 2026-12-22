@@ -496,6 +496,11 @@ function buildNormalizedPayload(
     ...objectPayload,
     _webhook: compactObject({
       claims,
+      ...(summary.objectType === 'comment' && getRecord(payload.issue)
+        ? { issue: payload.issue }
+        : {}),
+      changelog: payload.changelog,
+      timestamp: payload.timestamp,
       deliveryId: connection.deliveryId,
       eventType: summary.eventType,
       objectId: summary.objectId,

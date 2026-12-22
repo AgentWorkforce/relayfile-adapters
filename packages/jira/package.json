@@ -36,6 +36,11 @@
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js",
       "default": "./dist/types.js"
+    },
+    "./mcp-events": {
+      "types": "./dist/mcp-events.d.ts",
+      "import": "./dist/mcp-events.js",
+      "default": "./dist/mcp-events.js"
     }
   },
   "files": [

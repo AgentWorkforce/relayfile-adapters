@@ -13,6 +13,8 @@ export interface McpEventInput {
 }
 export interface McpEventOccurrence {
   sourceId: string;
+  /** Summary was shortened by the adapter; independent of detail.truncated. */
+  summaryTruncated?: boolean;
   occurredAt: Date | null;
   match: McpEventRecord;
   /** Thin wake payload before the inbox-specific agent field is added. */
@@ -87,9 +89,15 @@ export function defineMcpEvent(
     }),
   };
 }
-export function shortSummary(value: string): string {
+export function shortSummaryWithTruncation(value: string): { summary: string; truncated: boolean } {
   const flat = value.replace(/\s+/g, " ").trim();
-  return truncateEventText(flat, MCP_EVENT_SUMMARY_MAX_CHARS);
+  return {
+    summary: truncateEventText(flat, MCP_EVENT_SUMMARY_MAX_CHARS),
+    truncated: flat.length > MCP_EVENT_SUMMARY_MAX_CHARS,
+  };
+}
+export function shortSummary(value: string): string {
+  return shortSummaryWithTruncation(value).summary;
 }
 /** Deterministic JSON for JSON-compatible provider payloads. */
 export function canonicalEventJson(value: unknown): string {

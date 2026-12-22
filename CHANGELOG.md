@@ -6,14 +6,27 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Added
 
+- `@relayfile/mcp-events` expands the generated executable registry to ten GitHub, Slack, Notion, Linear, Jira and GitLab events.
+- `@relayfile/adapter-linear` adds MCP declarations for issue and comment activity supported by its webhook normalizer.
+- `@relayfile/adapter-jira` adds MCP declarations for issue and comment activity with explicit issue/project filters, retaining parent issue, changelog and timestamp metadata in normalized callbacks.
+- `@relayfile/adapter-gitlab` adds MCP merge-request activity declarations and namespace/project filtering.
 - `@relayfile/adapter-core` publishes declarative MCP matching rules, monotonic field metadata and shared envelope limits with versioned catalogue drift checks.
 - `@relayfile/adapter-core` exports one whole-detail byte-bound helper that preserves metadata and cuts designated text only at code-point boundaries.
 - `@relayfile/mcp-events` exposes the same matching data and limits and evaluates rules through its single registry.
-- `@relayfile/adapter-slack` matches resolved/native channel IDs and declares mention as the sole boolean upgrade field.
 - `@relayfile/adapter-notion` bounds complete serialized MCP detail to 64 KiB through the shared helper, preserving delivery identity, metadata and JSON escapes.
+
+### Changed
+
+- `@relayfile/mcp-events` carries adapter summary-truncation provenance into the envelope marker, independently of detail truncation.
+- `@relayfile/adapter-slack` matches resolved/native channel IDs and declares mention as the sole boolean upgrade field.
 
 ### Fixed
 
+- `@relayfile/adapter-jira` reports edits to already-completed issues as updates when their changelog contains no status or resolution transition.
+- `@relayfile/adapter-core` raises MCP lists to 128 items and projects over-length non-matching display strings out of fields while retaining full detail and matching values.
+- `@relayfile/adapter-core` bounds selected detail-prefix probes before materializing code points for large inputs.
+- `@relayfile/adapter-notion` preserves full URLs in detail instead of clipping them; publishers omit over-length URL fields with a truncation marker.
+- `@relayfile/mcp-events` release tooling applies first-release holds consistently to legacy missing-package selection.
 - `@relayfile/mcp-events` missing-package releases retain the full internal dependency set when bumping versions, so artifact verification has every required tarball.
 
 ## [adapters-r191] - 2026-12-22

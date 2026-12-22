@@ -9,7 +9,7 @@ export * from "./mcp-event-branch.js";
 import {
   defineMcpEvent,
   eventHash,
-  shortSummary,
+  shortSummaryWithTruncation,
   truncateEventText,
 } from "@relayfile/adapter-core/mcp-events";
 
@@ -249,6 +249,7 @@ export type GitHubWebhookInput = {
 
 export type GitHubPullRequestEvent = {
   sourceId: string;
+  summaryTruncated?: boolean;
   occurredAt: Date | null;
   match: GitHubPullRequestMatchFields;
   /** The thin event payload, without `agent` (added per inbox). */
@@ -288,9 +289,7 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-function summarize(value: string): string {
-  return shortSummary(value);
-}
+const summarize = shortSummaryWithTruncation;
 
 function timestamp(...values: unknown[]): Date | null {
   for (const value of values) {
@@ -379,7 +378,7 @@ export async function githubPullRequestEventFrom(
   const mainText =
     kind === "pull_request" ? body(pull?.body) : body(subject?.body);
   const headline = `${actor ?? "someone"} ${verb(kind, action, review)} ${kind === "pull_request" ? "pull request " : ""}${repo}#${pullNumber}${title ? ` "${title}"` : ""}`;
-  const summary = summarize(
+  const { summary, truncated: summaryTruncated } = summarize(
     mainText && kind !== "pull_request" ? `${headline}: ${mainText}` : headline,
   );
   // Without a delivery id, the whole payload is the key: distinct deliveries
@@ -391,6 +390,7 @@ export async function githubPullRequestEventFrom(
   const head = record(pullRequest?.head);
   const base = record(pullRequest?.base);
   return {
+    summaryTruncated,
     sourceId,
     occurredAt:
       kind === "pull_request_review" &&
@@ -485,7 +485,7 @@ export const GITHUB_PULL_REQUEST_NEXT_STEPS =
 
 export const githubPullRequestMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 1,
+  revision: 2,
   nextSteps: GITHUB_PULL_REQUEST_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_PULL_REQUEST_KINDS],
   filters: [

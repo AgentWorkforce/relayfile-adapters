@@ -1,7 +1,7 @@
 import {
   defineMcpEvent,
   eventHash,
-  shortSummary,
+  shortSummaryWithTruncation,
 } from "@relayfile/adapter-core/mcp-events";
 export const SLACK_MESSAGE_CREATED_EVENT = "slack.message.created";
 
@@ -141,6 +141,7 @@ export type SlackMessageInput = {
 
 export type SlackMessageCreatedEvent = {
   sourceId: string;
+  summaryTruncated?: boolean;
   occurredAt: Date | null;
   match: {
     channel: string;
@@ -152,7 +153,7 @@ export type SlackMessageCreatedEvent = {
   detail: Record<string, unknown>;
 };
 
-const summarize = shortSummary;
+const summarize = shortSummaryWithTruncation;
 
 function slackTimestamp(value: string | null): Date | null {
   if (!value || !/^\d{1,12}\.\d{1,9}$/.test(value)) return null;
@@ -195,7 +196,12 @@ export async function slackMessageCreatedEventFrom(
   const sourceId = `slack:${(await eventHash(sourceKey)).slice(0, 40)}`;
   const mention = eventType === "app_mention" || eventType === "app.mention";
   const connectionId = input.connectionId?.trim() || null;
+  const { summary, truncated: summaryTruncated } = summarize(
+    message ||
+      `${from ?? "someone"} posted in ${channelName ? `#${channelName}` : channel}`,
+  );
   return {
+    summaryTruncated,
     sourceId,
     occurredAt:
       slackTimestamp(text(input.record.ts)) ??
@@ -209,10 +215,7 @@ export async function slackMessageCreatedEventFrom(
       messageId,
       threadId: text(input.record.thread_ts),
       from,
-      summary: summarize(
-        message ||
-          `${from ?? "someone"} posted in ${channelName ? `#${channelName}` : channel}`,
-      ),
+      summary,
     },
     detail: {
       mention,
@@ -295,7 +298,7 @@ export const SLACK_MESSAGE_CREATED_NEXT_STEPS =
 export const slackMessageCreatedMcpEvent = Object.assign(
   defineMcpEvent({
     providerId: "slack",
-    revision: 2,
+    revision: 3,
     nextSteps: SLACK_MESSAGE_CREATED_NEXT_STEPS,
     upgradable: ["mention"],
     sourceWebhookTypes: ["message.created", "app.mention", "app_mention"],

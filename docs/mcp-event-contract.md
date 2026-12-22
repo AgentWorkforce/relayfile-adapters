@@ -57,9 +57,11 @@ if (!entry) throw new Error("Unknown MCP event");
 const filters = entry.parseFilters(subscriptionArguments);
 const occurrence = await entry.declaration.normalize(authorizedInput);
 if (occurrence && entry.matches(filters, occurrence.data)) {
+  const { fields, truncated } = entry.projectFields(occurrence.data, occurrence);
   const detail = entry.declaration.detail(occurrence);
   const wake = entry.declaration.payload(occurrence, inboxName);
-  // Persist and deliver through the host's existing event transport.
+  // Persist fields + detail. Send ...(truncated ? { truncated: true } : {})
+  // at the envelope root, never inside fields. Leave detail.truncated alone.
 }
 ```
 
@@ -67,7 +69,7 @@ if (occurrence && entry.matches(filters, occurrence.data)) {
 returns an entry or `undefined`. Each exposes `name`, short `description`, schemas,
 `delivery`, provider/package ownership, revision, `nextSteps`, `sourceWebhookTypes`,
 `filters`, optional `upgradable`,
-`parseFilters`, `matches`, and the complete executable `declaration`. The parser is the original provider function, preserving existing canonical
+`parseFilters`, `matches`, `projectFields`, and the complete executable `declaration`. The parser is the original provider function, preserving existing canonical
 filters and subscription IDs. Registry matching evaluates the shared data rules;
 `declaration.matches` retains the provider reference matcher for agreement tests
 and custom cases that data cannot express. `catalogVersion` and the exported
@@ -92,6 +94,8 @@ bumps and publishes its provider dependencies first. A package that is not ready
 its first release can be held in `FIRST_RELEASE_HOLDS` in
 `scripts/resolve-publish-targets.mjs`: `all`, `missing` and group aliases skip it, and
 naming it is refused. Remove a hold only in the PR carrying owner publish approval.
+The legacy `scripts/publish-missing.mjs` reads the same hold map before any registry
+lookup or publish selection. MCP releases run through the repository workflow.
 For `package: missing` with a version bump, missing packages select their complete
 internal dependency set just as an explicit package name does. The workflow bumps,
 packs and publishes dependencies before their consumer. `version: none` continues
@@ -125,8 +129,12 @@ for both live delivery and replay.
 | `github.branch` | required `repo`; optional exact `branch` or `branchPrefix`, `actions` | Branch `push` events with `created`/`updated`/`deleted`; tags are ignored. Default is created only; `updated` opts into pushes to existing branches. Wake data includes `previousSha`. |
 | `slack.message.created` | required `channel`; optional `mention: true`, `connectionId` | Adapter-normalized message record and top-level `eventType` of `message.created`, `app.mention` or native `app_mention`. |
 | `notion.page.updated` | `page` (UUID or Notion URL) or `database` (UUID) required; optional `connectionId`; page + database means AND | Fetched page record with upstream `eventType`; pass `timestamp` when edit time is absent. Created, edited, moved and restored notifications are supported; deletions and lock/unlock notices are ignored. |
+| `linear.issue`, `linear.comment` | `issue` or `project` required; optional `actions`, `connectionId` | Linear webhook envelope retaining `data`. Actions: create, update, remove. |
+| `jira.issue`, `jira.comment` | `issue` or `project` required; optional `actions`, `connectionId` | Raw Jira envelope, or normalized issue record. Comment envelopes must retain parent issue metadata or `issueId`; missing parent IDs are ignored. |
+| `gitlab.merge_request` | required namespace `project`; optional `mergeRequest`, `actions`, `connectionId` | Existing merge-request webhook with `object_attributes` and project metadata. |
 
-GitHub repo matching is case-insensitive; branch
+Jira filters accept issue ID/key and project ID/key. Linear filters accept issue
+ID/identifier and project ID. GitHub repo matching is case-insensitive; branch
 names preserve Git's case sensitivity. Connection filters narrow a subscription,
 but hosts still authenticate and authorize the connection and workspace before
 normalization or discovery. Never use the matcher as an authorization boundary.
@@ -227,7 +235,7 @@ Both imports export `EVENT_LIMITS` with these exact UTF-8 limits:
 | `fieldKeys` | 32 |
 | `fieldsBytes` | 8192 |
 | `stringBytes` | 1024 |
-| `listItems` | 64 |
+| `listItems` | 128 |
 | `listItemBytes` | 256 |
 | `detailBytes` | 65536 |
 
@@ -236,6 +244,33 @@ The fields/detail byte limits measure serialized JSON. Matching fields are
 refused when oversized, never cut: cutting them could change matching.
 `exceededMcpEventFieldLimit` and `exceededMcpEventDetailLimit` return a reason or
 null. `MCP_EVENT_SUMMARY_MAX_CHARS` is 200, separate from the byte limits.
+Before quota validation, publishers call `entry.projectFields(occurrence.data, occurrence)`
+(or `projectMcpEventFields(entry, values, occurrence)` from core). It returns `{ fields,
+truncated }`. Every field named by any filter rule survives unchanged; oversized
+matching values still fail. A non-matching string over 1,024 UTF-8 bytes is
+omitted from fields and sets `truncated: true`, rather than cutting the string
+or refusing the event. Full values stay in the unchanged occurrence data/detail.
+The helper also separates envelope-owned `summary`, `agent` and `text` from
+fields. Every normalizer reports `occurrence.summaryTruncated` when its summary
+builder cuts at the summary limit. Pass the occurrence as the second argument
+(third in core) so the returned boolean covers both omitted fields and an
+adapter-shortened summary; already-shortened strings alone cannot reveal this.
+Hosts supply summary/agent through their normal envelope/wake path. Send
+`truncated: true` at the envelope root when the returned flag is true and omit
+the root key when false; never send false or place the marker in `fields`.
+Any later host summary cut also sets that root marker. `detail.truncated` (or
+Notion's `detail.record.truncated`) is independent: leave it inside detail,
+and never OR a detail-only cut into the root marker.
+`projectFields` validates all remaining field bounds and raises RangeError on a
+quota violation; hosts classify shape and size refusals as permanent 400/413
+and log the event name and sourceId. Only an unknown-event 409 is retryable.
+
+The list limit is 128, preserving 64-, 65- and 100-label issues intact; a
+129-label synthetic event is refused. Labels are never shortened. Over-length
+URLs are retained in detail and omitted from limited fields. Titles/summaries
+keep their existing code-point-safe formatting. This is the cross-repo ruling
+in #349 / relay-control#604; it supersedes the initial 64-item fixture limit.
+
 For valid field shapes, size failures are checked in this order: key count,
 scalar strings, list counts, list items, serialized fields. This preserves the
 host's public limit reason when several bounds fail. Hosts must retain envelope
@@ -244,7 +279,8 @@ schema validation before this helper so invalid types remain validation errors
 Notion's selected record fits the entire detail budget, including metadata and
 JSON escaping, and marks any shortened record as truncated. The core
 `boundedMcpEventDetail(text, render)` helper owns the whole-detail byte check and
-code-point prefix search. A renderer keeps immutable metadata and marks a
+code-point prefix search. Candidate prefixes are bounded to the output budget
+before code points are materialized, even for multi-megabyte input. A renderer keeps immutable metadata and marks a
 selected snapshot; it may omit raw entity/change objects, but must never drop or
 shorten normalized IDs, URLs or matching fields. The helper rejects metadata
 that cannot fit with empty text rather than silently changing it. Other bounded
@@ -263,10 +299,70 @@ whole-detail bound never shortens the normalized page ID, URL or selectors.
 Relative to Cloud
 #7195 at reviewed head `09ff8d0d`, comparison tests explicitly permit the existing
 title-only truncation flag difference (tracked by Cloud #7194) and the new
-whole-detail budget; filter values, wake data and source identity agree.
+whole-detail budget. Full URLs now survive rather than following Cloud's legacy
+2,048-code-point URL clipping; that explicit parity exception is also tracked by
+Cloud #7194. Filter values and source identity agree.
 
 The provider event envelope may carry optional `providerAccountId`: the GitHub
 installation ID, Slack team ID or Notion workspace ID. `sourceId` is opaque;
 compare it for dedupe within the authorized workspace/provider/account scope,
 without parsing a prefix or reconstructing it from a file path. Hosts still own
 authorization, immutable-event persistence, replay and delivery.
+Linear comment webhooks can contain only the parent issue ID and identifier.
+Hosts serving project subscriptions must call
+`linearCommentMcpEvent.normalizeWithIssue(input, resolveIssue)` instead of plain
+`normalize` for these callbacks. The supplied resolver receives the workspace,
+connection and issue ID and must fetch the authorized parent issue, including
+`projectId` or `project` (explicit `null` means unassigned). An unavailable or
+mismatched parent rejects the operation so the host can retry rather than silently
+skip a project subscriber. The lookup stays outside the declaration; no provider
+credentials, network client or Relayfile mount is built in. Enrichment preserves
+the original webhook's source identity. Direct `normalize` remains sufficient
+for issue subscriptions and callbacks that already contain project metadata.
+Jira comment activity uses the native comment action even when the legacy
+normalizer marks its completed parent issue as `comment.completed`. Detail reads
+retain normalized Linear previousData and Jira changelog metadata, while Jira ADF
+comment bodies are rendered as plain text in wake summaries.
+Jira detail projects the provider entity without `_webhook` or `_connection`
+ingress metadata; comment parent context is exposed through selected issue and
+project fields rather than a copied parent envelope. Verification claims stay
+on the ingress path.
+
+Linear, Jira and GitLab call the same core `boundedMcpEventDetail` helper as
+Notion. They keep full entities and change metadata when the serialized record
+fits 64 KiB. Larger records return a selected snapshot with `truncated: true`,
+the complete normalized metadata below and the longest text prefix that fits the
+whole JSON budget. The bound never shortens IDs, URLs or matching fields. Raw
+entity/change objects are omitted from the selected snapshot; metadata that
+cannot fit even with empty text is refused. Hosts classify that refusal as a
+terminal event rejection rather than retrying the same invalid record forever.
+
+| Provider | Metadata retained in full and selected detail |
+| --- | --- |
+| Linear issue/comment | `id`, `issueId`, `identifier`, `projectId`, `connectionId`, `action`, `title`, `url`, `summary`, `eventType` |
+| Jira issue/comment | `id`, `issueId`, `issueKey`, `projectId`, `projectKey`, `connectionId`, `action`, `title`, `url`, `summary`, `eventType` |
+| GitLab merge request | `project`, numeric `mergeRequest`, `action`, `title`, `url`, `actor`, `connectionId`, `summary`, `eventType` |
+
+`text` is the only shortened value in these selected snapshots; all normalized
+wake/filter values remain intact. GitLab's full raw merge request is under
+`entity`, leaving the root `mergeRequest` number available on both paths.
+Matching and source identity use the original normalized data, never a read
+snapshot. Hosts still refuse oversized matching fields using the envelope
+limits; the cross-repo field-projection policy is tracked in #349.
+
+
+
+Jira webhook normalization keeps MCP parent context under `_webhook.issue`, so
+existing flat comment mirror paths remain stable. Native issue deletion wins
+over terminal-state inference. An explicit changelog containing only fields
+other than status/resolution makes an edit to an already-terminal issue
+`updated`; actual terminal transitions and updates without changelog evidence
+keep `completed`. The existing VFS normalizer behavior stays compatible.
+Comment occurrence times use comment/envelope timestamps, never the parent issue's
+edit time. Jira fallback identity excludes authentication/transport metadata and
+uses the recovered native action and occurrence time. Linear removals prefer
+native occurrence time; an explicit null project is unassigned and needs no
+lookup. Summary-truncation provenance is included in the current revisions:
+GitHub 2, Slack 3, Notion 5, Linear/Jira 4 and GitLab 3. Notion retains complete
+URLs; summary text, matching and source identity stay compatible except for the
+Jira action correction described above.

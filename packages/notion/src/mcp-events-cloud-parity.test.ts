@@ -52,3 +52,20 @@ test("Cloud parity bounds the complete detail instead of content alone", async (
   reference.detail.record.content = actual;
   assert.deepEqual({ sourceId: occurrence.sourceId, occurredAt: occurrence.occurredAt?.toISOString(), data: occurrence.data, detail: occurrence.detail }, reference);
 });
+
+test("Cloud URL clipping is an explicit exception until the fields ruling is adopted (cloud#7194)", async () => {
+  const url = `https://notion.so/${"u".repeat(3000)}`;
+  const reference = cloudReference("Launch plan", "short");
+  const occurrence = await notionPageUpdatedMcpEvent.normalize({ ...input, payload: {
+    id: pageId, title: "Launch plan", content: "short", url, last_edited_time: "2026-12-01T00:00:00Z",
+  } });
+  assert.ok(occurrence);
+  assert.ok(url.length > 2048);
+  assert.equal(occurrence.data.url, url);
+  assert.equal(occurrence.detail.url, url);
+  assert.equal((occurrence.detail.record as Record<string, unknown>).url, url);
+  // The reviewed Cloud helper clips URL strings to 2048 code points. The new
+  // fields policy preserves full URLs in detail and omits oversized wire fields.
+  assert.equal(occurrence.sourceId, reference.sourceId);
+  assert.deepEqual({ ...occurrence.data, url: null }, reference.data);
+});

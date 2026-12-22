@@ -1,7 +1,7 @@
 import {
   eventHash,
   canonicalEventJson,
-  shortSummary,
+  shortSummaryWithTruncation,
   truncateEventText,
 } from "@relayfile/adapter-core/mcp-events";
 
@@ -20,6 +20,7 @@ export type GitHubWebhookInput = {
 /** One webhook as an MCP Event, before it is addressed to an inbox. */
 export type GitHubEvent = {
   sourceId: string;
+  summaryTruncated?: boolean;
   occurredAt: Date | null;
   /** The thin event payload, without `agent` (added per inbox). Subscription filters read it. */
   data: Record<string, unknown> & { repo: string };
@@ -131,7 +132,7 @@ export function repoOf(payload: Record<string, unknown>): string | null {
   return repo && REPO_PATTERN.test(repo) ? repo : null;
 }
 
-export const summarize = shortSummary;
+export const summarize = shortSummaryWithTruncation;
 
 export function timestamp(...values: unknown[]): Date | null {
   for (const value of values) {

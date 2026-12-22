@@ -28,6 +28,10 @@ for (const dir of (process.env.RESOLVE_PUBLISH_TARGETS_EXTRA_HOLDS ?? '').split(
   if (!FIRST_RELEASE_HOLDS.has(dir)) FIRST_RELEASE_HOLDS.set(dir, 'awaiting owner approval for its first release');
 }
 
+export function firstReleaseHoldReason(packageDir) {
+  return FIRST_RELEASE_HOLDS.get(packageDir);
+}
+
 const GROUPS = {
   storage: ['azure-blob', 'box', 'dropbox', 'gcs', 'google-drive', 'onedrive', 's3', 'sharepoint'],
   messaging: ['gmail', 'slack', 'teams', 'telegram'],
