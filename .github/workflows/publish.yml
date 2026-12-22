@@ -92,7 +92,10 @@ jobs:
             esac
             cd "packages/$pkg"
             if [ "$INPUT_VERSION" != "none" ]; then
-              npm version "$INPUT_VERSION" --no-git-tag-version --allow-same-version
+              # Without --no-workspaces-update npm also installs the previously
+              # published core inside every package whose range the bump left
+              # behind, and the release build then compiles against that copy.
+              npm version "$INPUT_VERSION" --no-git-tag-version --allow-same-version --no-workspaces-update
             fi
             cd ../..
           done < <(printf '%s\n' "$RESOLVED_PACKAGES" | tr ' ,' '\n' | sed '/^$/d')
