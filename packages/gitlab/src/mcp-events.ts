@@ -102,7 +102,7 @@ export const gitlabMergeRequestMcpEvent = defineMcpEvent({
       if (
         !Array.isArray(raw.actions) ||
         !raw.actions.length ||
-        raw.actions.some((value) => !actions.includes(String(value)))
+        raw.actions.some((value) => typeof value !== "string" || !actions.includes(value))
       )
         throw new Error("Invalid actions");
       result.actions = [...new Set(raw.actions)].sort();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Ajv2020 as Ajv } from "ajv/dist/2020.js";
-import { mcpEvents } from "./mcp-events.js";
+import { mcpEvents, linearCommentMcpEvent, linearIssueMcpEvent } from "./mcp-events.js";
 import type { McpEventInput } from "@relayfile/adapter-core/mcp-events";
 const fixtures = [
   {
@@ -155,4 +155,50 @@ test("Linear terminal issue state is explicit in summaries and preserves update 
   assert.ok(occurrence);
   assert.equal(occurrence.data.action, "update");
   assert.equal(event.summarize(occurrence), "ENG-1 issue completed: Ship it");
+});
+
+
+test("Linear normalized callback preserves changes/time and resolves projectless comment references", async () => {
+  const { normalizeLinearWebhook } = await import("./webhook-normalizer.js");
+  const native = normalizeLinearWebhook({
+    action: "update", type: "Comments", createdAt: "2026-03-28T11:00:00.000Z",
+    metadata: { provider: "linear", connectionId: "conn_linear_456" },
+    data: { id: "comment_123", body: "Looks good.", issue: { id: "issue_456", identifier: "ENG-456" } },
+    previousData: { body: "Earlier" },
+  });
+  const input = { ...native, workspaceId: "w" };
+  const before = await linearCommentMcpEvent.normalize(input);
+  assert.ok(before);
+  assert.equal(before.occurredAt?.toISOString(), "2026-03-28T11:00:00.000Z");
+  assert.deepEqual(before.detail.changes, { body: "Earlier" });
+  const after = await linearCommentMcpEvent.normalizeWithIssue(input, async query => {
+    assert.deepEqual(query, { workspaceId: "w", connectionId: "conn_linear_456", issueId: "issue_456" });
+    return { id: "issue_456", project: { id: "p" } };
+  });
+  assert.ok(after);
+  assert.equal(after.sourceId, before.sourceId);
+  assert.ok(linearCommentMcpEvent.matches({ project: "p" }, after.data));
+  assert.equal(linearCommentMcpEvent.matches({ project: "other" }, after.data), false);
+  await assert.rejects(linearCommentMcpEvent.normalizeWithIssue(input, async () => null), /unavailable/);
+  await assert.rejects(linearCommentMcpEvent.normalizeWithIssue(input, async () => ({ id: "other", projectId: "p" })), /unavailable/);
+  const unassigned = await linearCommentMcpEvent.normalizeWithIssue(input, async () => ({ id: "issue_456", projectId: null }));
+  assert.equal(unassigned?.data.projectId, null);
+  const issue = await linearIssueMcpEvent.normalize({ workspaceId: "w", eventType: "issue.update", payload: {
+    data: { id: "i" }, _webhook: { previousData: { title: "Old" }, createdAt: "2026-03-28T12:00:00Z" }
+  } });
+  assert.deepEqual(issue?.detail.changes, { title: "Old" });
+  assert.equal(issue?.occurredAt?.toISOString(), "2026-03-28T12:00:00.000Z");
+  const later = await linearIssueMcpEvent.normalize({ workspaceId: "w", eventType: "issue.update", payload: {
+    data: { id: "i" }, _webhook: { previousData: { title: "Old" }, createdAt: "2026-03-28T13:00:00Z" }
+  } });
+  assert.notEqual(issue?.sourceId, later?.sourceId);
+});
+
+
+test("linear action filters reject non-string values", () => {
+  for (const event of mcpEvents) {
+    for (const invalid of [["update"], { toString: () => "update" }, null, 1, true]) {
+      assert.throws(() => event.parseArguments({ ...{ issue: "ENG-1" }, actions: [invalid] }), /actions/);
+    }
+  }
 });

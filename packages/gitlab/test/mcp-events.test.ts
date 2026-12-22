@@ -115,3 +115,12 @@ for (const [index, event] of mcpEvents.entries()) {
     assert.throws(() => event.parseArguments({ unknown: true }));
   });
 }
+
+
+test("gitlab action filters reject non-string values", () => {
+  for (const event of mcpEvents) {
+    for (const invalid of [["update"], { toString: () => "update" }, null, 1, true]) {
+      assert.throws(() => event.parseArguments({ ...{ project: "Team/Repo" }, actions: [invalid] }), /actions/);
+    }
+  }
+});

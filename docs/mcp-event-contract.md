@@ -274,3 +274,18 @@ installation ID, Slack team ID or Notion workspace ID. `sourceId` is opaque;
 compare it for dedupe within the authorized workspace/provider/account scope,
 without parsing a prefix or reconstructing it from a file path. Hosts still own
 authorization, immutable-event persistence, replay and delivery.
+Linear comment webhooks can contain only the parent issue ID and identifier.
+Hosts serving project subscriptions must call
+`linearCommentMcpEvent.normalizeWithIssue(input, resolveIssue)` instead of plain
+`normalize` for these callbacks. The supplied resolver receives the workspace,
+connection and issue ID and must fetch the authorized parent issue, including
+`projectId` or `project` (explicit `null` means unassigned). An unavailable or
+mismatched parent rejects the operation so the host can retry rather than silently
+skip a project subscriber. The lookup stays outside the declaration; no provider
+credentials, network client or Relayfile mount is built in. Enrichment preserves
+the original webhook's source identity. Direct `normalize` remains sufficient
+for issue subscriptions and callbacks that already contain project metadata.
+Jira comment activity uses the native comment action even when the legacy
+normalizer marks its completed parent issue as `comment.completed`. Detail reads
+retain normalized Linear previousData and Jira changelog metadata, while Jira ADF
+comment bodies are rendered as plain text in wake summaries.

@@ -137,3 +137,38 @@ for (const [index, event] of mcpEvents.entries()) {
     assert.throws(() => event.parseArguments({ unknown: true }));
   });
 }
+
+
+test("jira action filters reject non-string values", () => {
+  for (const event of mcpEvents) {
+    for (const invalid of [["updated"], { toString: () => "updated" }, null, 1, true]) {
+      assert.throws(() => event.parseArguments({ ...{ issue: "ENG-1" }, actions: [invalid] }), /actions/);
+    }
+  }
+});
+
+
+test("Jira normalized records preserve changelog and render ADF comments", async () => {
+  const event = mcpEvents[1]!;
+  const body = { type: "doc", version: 1, content: [
+    { type: "paragraph", content: [{ type: "text", text: "Ship " }, { type: "text", text: "today" }] },
+    { type: "paragraph", content: [{ type: "text", text: "Please review." }] },
+  ] };
+  const issue = { id: "i", key: "ENG-1", fields: { status: { name: "Done" } } };
+  const occurrence = await event.normalize({ workspaceId: "w", eventType: "comment.completed", payload: {
+    id: "c", body, issue,
+    _webhook: { webhookEvent: "comment_created", changelog: { items: [{ field: "body" }] }, timestamp: "2026-12-01T00:00:00Z" },
+  } });
+  assert.ok(occurrence);
+  assert.equal(occurrence.data.action, "created");
+  assert.equal(occurrence.data.summary, "ENG-1 comment created: Ship today Please review.");
+  assert.equal(occurrence.detail.text, "Ship today\nPlease review.");
+  assert.deepEqual(occurrence.detail.entity, { id: "c", body, issue, _webhook: { webhookEvent: "comment_created", changelog: { items: [{ field: "body" }] }, timestamp: "2026-12-01T00:00:00Z" } });
+  assert.deepEqual(occurrence.detail.changes, { items: [{ field: "body" }] });
+  assert.equal(occurrence.occurredAt?.toISOString(), "2026-12-01T00:00:00.000Z");
+  assert.equal(await event.normalize({ workspaceId: "w", eventType: "comment.completed", payload: { id: "c", issue } }), null);
+  const updatedIssue = await mcpEvents[0]!.normalize({ workspaceId: "w", eventType: "issue.updated", payload: {
+    id: "i", _webhook: { changelog: { items: ["change"] } }
+  } });
+  assert.deepEqual(updatedIssue?.detail.changes, { items: ["change"] });
+});

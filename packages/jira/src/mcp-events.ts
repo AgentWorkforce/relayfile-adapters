@@ -1,3 +1,4 @@
+import { isAdfDoc } from "./adf.js";
 import {
   canonicalEventJson,
   defineMcpEvent,
@@ -22,6 +23,33 @@ const date = (value: unknown): Date | null => {
   );
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
+
+
+/** Render provider ADF as data, never as instructions or executable markup. */
+function bodyText(value: unknown): string | null {
+  if (typeof value === "string") return text(value);
+  if (!isAdfDoc(value)) return null;
+  const parts: string[] = [];
+  const visit = (value: unknown, depth: number): void => {
+    if (depth > 64) return;
+    const node = object(value);
+    if (typeof node.text === "string") parts.push(node.text);
+    if (node.type === "hardBreak") parts.push("\n");
+    if (Array.isArray(node.content)) for (const child of node.content) visit(child, depth + 1);
+    if (["paragraph", "heading", "listItem", "codeBlock"].includes(String(node.type))) parts.push("\n");
+  };
+  visit(value, 0);
+  return text(parts.join(""));
+}
+function nativeCommentAction(payload: McpEventRecord): string | null {
+  const webhook = object(payload._webhook);
+  for (const value of [payload.webhookEvent, payload.webhook_event, webhook.webhookEvent, webhook.action]) {
+    const normalized = text(value)?.toLowerCase();
+    const match = normalized?.match(/^(?:comment[.:_])?(created|updated|deleted)$/);
+    if (match) return match[1]!;
+  }
+  return null;
+}
 
 function declaration(kind: "issue" | "comment") {
   const actions =
@@ -90,7 +118,7 @@ function declaration(kind: "issue" | "comment") {
         if (
           !Array.isArray(raw.actions) ||
           !raw.actions.length ||
-          raw.actions.some((value) => !actions.includes(String(value)))
+          raw.actions.some((value) => typeof value !== "string" || !actions.includes(value))
         )
           throw new Error("Invalid actions");
         result.actions = [...new Set(raw.actions)].sort();
@@ -111,7 +139,9 @@ function declaration(kind: "issue" | "comment") {
       );
     },
     async normalize(input) {
-      const [eventKind, action] = input.eventType.split(".");
+      const [eventKind, eventAction] = input.eventType.split(".");
+      const action = kind === "comment" ? nativeCommentAction(input.payload) ?? eventAction : eventAction;
+      const webhook = object(input.payload._webhook);
       if (
         eventKind !== kind ||
         !actions.includes(action ?? "") ||
@@ -122,7 +152,7 @@ function declaration(kind: "issue" | "comment") {
       const entity = Object.keys(object(input.payload[kind])).length
         ? object(input.payload[kind])
         : input.payload;
-      const issue = kind === "issue" ? entity : object(input.payload.issue);
+      const issue = kind === "issue" ? entity : object(input.payload.issue ?? webhook.issue);
       const fields = object(issue.fields);
       const project = object(fields.project);
       const entityId = id(entity.id);
@@ -135,8 +165,10 @@ function declaration(kind: "issue" | "comment") {
       const projectKey = text(project.key);
       const url = text(entity.self);
       const connectionId = input.connectionId ?? null;
+      const changes = input.payload.changelog ?? webhook.changelog ?? null;
+      const commentText = bodyText(entity.body);
       const summary = shortSummary(
-        `${issueKey ?? issueId} ${kind} ${action}${title ? `: ${title}` : ""}${kind === "comment" && text(entity.body) ? `: ${text(entity.body)}` : ""}`,
+        `${issueKey ?? issueId} ${kind} ${action}${title ? `: ${title}` : ""}${kind === "comment" && commentText ? `: ${commentText}` : ""}`,
       );
       const data = {
         id: entityId,
@@ -158,22 +190,22 @@ function declaration(kind: "issue" | "comment") {
         canonicalEventJson([
           input.eventType,
           entity,
-          input.payload.changelog,
+          changes,
           input.payload.timestamp,
         ]);
       return {
         sourceId: `jira:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, input.eventType, entityId, key]))).slice(0, 40)}`,
         occurredAt: date(
-          entity.updated ?? fields.updated ?? input.payload.timestamp,
+          entity.updated ?? fields.updated ?? entity.created ?? input.payload.timestamp ?? webhook.timestamp,
         ),
         match: data,
         data,
         detail: {
           ...data,
-          text: entity.body ?? fields.description ?? null,
+          text: bodyText(entity.body ?? fields.description),
           entity,
           eventType: input.eventType,
-          changes: input.payload.changelog ?? null,
+          changes,
         },
       };
     },

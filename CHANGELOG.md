@@ -7,7 +7,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 ### Added
 
 - `@relayfile/adapter-linear` adds MCP declarations for issue and comment activity supported by its webhook normalizer.
-- `@relayfile/adapter-jira` adds MCP declarations for issue and comment activity with explicit issue/project filters.
+- `@relayfile/adapter-jira` adds MCP declarations for issue and comment activity with explicit issue/project filters, retaining parent issue, changelog and timestamp metadata in normalized callbacks.
 - `@relayfile/adapter-gitlab` adds MCP merge-request activity declarations and namespace/project filtering.
 - `@relayfile/adapter-core` publishes declarative MCP matching rules, monotonic field metadata and shared envelope limits with versioned catalogue drift checks.
 - `@relayfile/adapter-core` exports one whole-detail byte-bound helper that preserves metadata and cuts designated text only at code-point boundaries.

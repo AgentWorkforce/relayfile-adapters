@@ -276,3 +276,25 @@ describe('normalizeJiraWebhook', () => {
     assert.equal(result.reason, 'invalid-qsh');
   });
 });
+
+
+it('MCP comments on terminal parent issues retain the native comment action', async () => {
+  const { jiraCommentMcpEvent } = await import('../mcp-events.js');
+  for (const action of ['created', 'updated', 'deleted']) {
+    const normalized = normalizeJiraWebhook({
+      webhookEvent: `comment_${action}`,
+      timestamp: 1796083200000,
+      changelog: { items: [{ field: "body" }] },
+      comment: { id: '9001', body: 'Looks good.' },
+      issue: { id: '10001', key: 'ENG-42', fields: { status: { name: 'Done', statusCategory: { key: 'done' } } } },
+    }, {
+      config: { sharedSecret: SHARED_SECRET }, headers: { authorization: `JWT ${signJwt()}` },
+      method: METHOD, nowSeconds: NOW, path: PATH, query: QUERY,
+    });
+    const occurrence = await jiraCommentMcpEvent.normalize({ ...normalized, workspaceId: 'w' });
+    assert.ok(occurrence);
+    assert.equal(occurrence.data.action, action);
+    assert.deepEqual(occurrence.detail.changes, { items: [{ field: "body" }] });
+    assert.equal(occurrence.occurredAt?.toISOString(), "2026-12-01T00:00:00.000Z");
+  }
+});

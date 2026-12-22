@@ -4,6 +4,7 @@ import {
   eventHash,
   shortSummary,
   type McpEventRecord,
+  type McpEventInput,
 } from "@relayfile/adapter-core/mcp-events";
 const object = (value: unknown): McpEventRecord =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -86,7 +87,7 @@ function declaration(kind: "issue" | "comment") {
         if (
           !Array.isArray(raw.actions) ||
           !raw.actions.length ||
-          raw.actions.some((value) => !actions.includes(String(value)))
+          raw.actions.some((value) => typeof value !== "string" || !actions.includes(value))
         )
           throw new Error("Invalid actions");
         result.actions = [...new Set(raw.actions)].sort();
@@ -109,13 +110,19 @@ function declaration(kind: "issue" | "comment") {
       if (eventKind !== kind || !actions.includes(action ?? "")) return null;
       const entity = object(input.payload.data);
       const issue = kind === "issue" ? entity : object(entity.issue);
+      const webhook = object(input.payload._webhook);
+      const parentIssue = object(input.payload._mcpParentIssue);
       const entityId = id(entity.id);
       const issueId =
         kind === "issue" ? entityId : (id(entity.issueId) ?? id(issue.id));
       if (!entityId || !issueId) return null;
       const identifier = text(issue.identifier);
       const title = text(issue.title);
-      const projectId = id(issue.projectId) ?? id(object(issue.project).id);
+      const projectId = id(issue.projectId) ?? id(object(issue.project).id) ??
+        (id(parentIssue.id) === issueId
+          ? id(parentIssue.projectId) ?? id(object(parentIssue.project).id)
+          : null);
+      const changes = input.payload.updatedFrom ?? input.payload.previousData ?? webhook.previousData ?? null;
       const url = text(entity.url) ?? text(issue.url);
       const connectionId = input.connectionId ?? null;
       const stateType = text(object(issue.state).type);
@@ -154,15 +161,17 @@ function declaration(kind: "issue" | "comment") {
           input.eventType,
           input.payload.type,
           entity,
-          input.payload.updatedFrom,
-          input.payload.webhookTimestamp,
+          changes,
+          input.payload.createdAt ?? webhook.createdAt,
+          input.payload.webhookTimestamp ?? webhook.webhookTimestamp,
         ]);
       return {
         sourceId: `linear:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, input.eventType, entityId, key]))).slice(0, 40)}`,
         occurredAt: date(
           entity.updatedAt ??
             entity.createdAt ??
-            input.payload.webhookTimestamp,
+            input.payload.createdAt ?? webhook.createdAt ??
+            input.payload.webhookTimestamp ?? webhook.webhookTimestamp,
         ),
         match: data,
         data,
@@ -171,12 +180,37 @@ function declaration(kind: "issue" | "comment") {
           text: text(entity.body) ?? text(entity.description),
           entity,
           eventType: input.eventType,
-          changes: input.payload.updatedFrom ?? null,
+          changes,
         },
       };
     },
   });
 }
 export const linearIssueMcpEvent = declaration("issue");
-export const linearCommentMcpEvent = declaration("comment");
+const commentDeclaration = declaration("comment");
+/** The host resolves the parent using credentials scoped to this workspace/connection. */
+export type LinearParentIssueResolver = (query: {
+  workspaceId: string;
+  connectionId: string | null;
+  issueId: string;
+}) => Promise<McpEventRecord | null>;
+
+/** Required for project subscriptions when a comment only carries an issue reference. */
+export async function normalizeLinearCommentWithIssue(
+  input: McpEventInput,
+  resolveIssue: LinearParentIssueResolver,
+) {
+  const occurrence = await commentDeclaration.normalize(input);
+  if (!occurrence || occurrence.data.projectId !== null) return occurrence;
+  const issueId = String(occurrence.data.issueId);
+  const issue = await resolveIssue({ workspaceId: input.workspaceId, connectionId: input.connectionId ?? null, issueId });
+  if (!issue || id(issue.id) !== issueId ||
+      !(issue.projectId === null || id(issue.projectId) || issue.project === null || id(object(issue.project).id))) {
+    throw new Error("Linear comment parent issue project context is unavailable");
+  }
+  return commentDeclaration.normalize({ ...input, payload: { ...input.payload, _mcpParentIssue: issue } });
+}
+export const linearCommentMcpEvent = Object.assign(commentDeclaration, {
+  normalizeWithIssue: normalizeLinearCommentWithIssue,
+});
 export const mcpEvents = [linearIssueMcpEvent, linearCommentMcpEvent];
