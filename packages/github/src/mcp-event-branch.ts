@@ -1,5 +1,6 @@
 import { defineMcpEvent } from "@relayfile/adapter-core/mcp-events";
 import {
+  boundedGitHubEvent,
   GitHubEventArgumentError,
   SUMMARY_CHARS,
   body,
@@ -233,7 +234,7 @@ export async function githubBranchEventFrom(
       ? `${headline}: ${headMessage}`
       : headline,
   );
-  return {
+  return boundedGitHubEvent({
     summaryTruncated,
     sourceId: await sourceIdOf(input),
     // The push's own time (Unix seconds). The head commit may be much older than its new branch.
@@ -277,7 +278,7 @@ export async function githubBranchEventFrom(
           }
         : null,
     },
-  };
+  });
 }
 
 /** What get_event says to do with a github.branch event. */
@@ -286,7 +287,7 @@ export const GITHUB_BRANCH_NEXT_STEPS =
 
 export const githubBranchMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 2,
+  revision: 3,
   nextSteps: GITHUB_BRANCH_NEXT_STEPS,
   sourceWebhookTypes: ["push"],
   filters: [

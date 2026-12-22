@@ -13,7 +13,7 @@ export interface McpEventInput {
 }
 export interface McpEventOccurrence {
   sourceId: string;
-  /** Summary was shortened by the adapter; independent of detail.truncated. */
+  /** Summary was shortened by the adapter. */
   summaryTruncated?: boolean;
   occurredAt: Date | null;
   match: McpEventRecord;

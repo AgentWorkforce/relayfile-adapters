@@ -1,4 +1,7 @@
 import {
+  boundedMcpEventDetail,
+  EVENT_LIMITS,
+  exceededMcpEventDetailLimit,
   eventHash,
   canonicalEventJson,
   shortSummaryWithTruncation,
@@ -32,7 +35,6 @@ export class GitHubEventArgumentError extends Error {}
 
 export const SUMMARY_CHARS = 200;
 /** Bodies kept in an event's detail; a longer one is cut, and GitHub holds the rest. */
-const BODY_CHARS = 16_000;
 export const REPO_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const ACTION_PATTERN = /^[a-z_]{1,40}$/;
 
@@ -123,7 +125,7 @@ export const id = (value: unknown): string | number | null =>
     ? (value as string | number)
     : null;
 export const body = (value: unknown): string | null =>
-  typeof value === "string" ? truncate(value, BODY_CHARS) : null;
+  typeof value === "string" ? value : null;
 export const login = (value: unknown) => text(record(value)?.login);
 
 /** The webhook's repository as owner/name, or null when it has no usable one. */
@@ -153,4 +155,67 @@ export async function sourceIdOf(input: GitHubWebhookInput): Promise<string> {
   return input.deliveryId?.trim()
     ? `github:${input.deliveryId.trim()}`
     : `github:${(await eventHash(canonicalEventJson([input.eventType, input.payload]))).slice(0, 40)}`;
+}
+
+/** Bound a full GitHub read, prioritizing the primary message before parent context. */
+export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }>(
+  event: T,
+): Omit<T, "detail"> & { detail: Record<string, unknown> } {
+  if (!exceededMcpEventDetailLimit(event.detail)) return event;
+  const { truncated: previousTruncation, ...selected } = event.detail;
+  const bodyTexts: string[] = [];
+  for (const key of ["pullRequest", "issue", "review", "comment", "headCommit"]) {
+    const value = record(selected[key]);
+    if (value) {
+      const { body, message, ...metadata } = value;
+      for (const text of [body, message]) {
+        if (typeof text === "string" && text.length > 0) bodyTexts.push(text);
+      }
+      // Preserve absence/empty-message evidence without repeating large bodies.
+      selected[key] = { ...metadata,
+        ...(body === null || body === "" ? { body } : {}),
+        ...(message === null || message === "" ? { message } : {}),
+      };
+    }
+  }
+  const primary = typeof event.detail.text === "string" ? event.detail.text : null;
+  let parentKey: string | undefined;
+  let parentBodyKey = "body";
+  let parentText: string | null = null;
+  for (const key of ["pullRequest", "issue", "headCommit"]) {
+    const bodyKey = key === "headCommit" ? "message" : "body";
+    const value = record(event.detail[key])?.[bodyKey];
+    if (typeof value === "string" && value.length > 0 && value !== primary) {
+      parentKey = key;
+      parentBodyKey = bodyKey;
+      parentText = value;
+      break;
+    }
+  }
+  // Only a byte-budget-sized prefix can fit. Avoid concatenating huge raw bodies.
+  const primaryLength = primary?.length ?? 0;
+  const candidate = primary !== null || parentText !== null
+    ? (primary ?? "").slice(0, EVENT_LIMITS.detailBytes)
+      + (parentText?.slice(0, Math.max(0, EVENT_LIMITS.detailBytes - primaryLength)) ?? "")
+    : null;
+  const otherTextLost = bodyTexts.some(text => text !== primary && text !== parentText);
+  // Try the deduplicated record before cutting text. A shape change alone is
+  // not content loss: every distinct body still lives under text or its parent.
+  const detail = boundedMcpEventDetail(candidate, (boundedText) => {
+    const value = boundedText ?? "";
+    const primaryText = primary === null ? null : value.slice(0, primaryLength);
+    const retainedParent = parentText === null ? null : value.slice(primaryLength);
+    const contentLost = previousTruncation === true || otherTextLost
+      || primaryText !== primary || retainedParent !== parentText;
+    return {
+      ...selected,
+      text: primaryText,
+      ...(parentKey && retainedParent ? { [parentKey]: {
+        ...record(selected[parentKey]),
+        [parentBodyKey]: retainedParent,
+      } } : {}),
+      ...(contentLost ? { truncated: true } : {}),
+    };
+  });
+  return { ...event, detail };
 }

@@ -1,5 +1,6 @@
 import { defineMcpEvent } from "@relayfile/adapter-core/mcp-events";
 import {
+  boundedGitHubEvent,
   GitHubEventArgumentError,
   SUMMARY_CHARS,
   body,
@@ -221,7 +222,7 @@ export async function githubIssueEventFrom(
       ? `${headline}: ${mainText}`
       : headline,
   );
-  return {
+  return boundedGitHubEvent({
     summaryTruncated,
     sourceId: await sourceIdOf(input),
     occurredAt: timestamp(
@@ -283,7 +284,7 @@ export async function githubIssueEventFrom(
       ...(label ? { label } : {}),
       ...(assignee ? { assignee } : {}),
     },
-  };
+  });
 }
 
 /** What get_event says to do with a github.issue event. */
@@ -292,7 +293,7 @@ export const GITHUB_ISSUE_NEXT_STEPS =
 
 export const githubIssueMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 2,
+  revision: 3,
   nextSteps: GITHUB_ISSUE_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_ISSUE_KINDS],
   filters: [

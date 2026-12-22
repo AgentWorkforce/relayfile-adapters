@@ -1,3 +1,4 @@
+import { exceededMcpEventDetailLimit } from "@relayfile/adapter-core/mcp-events";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -158,7 +159,7 @@ test("PR merge filters, review/comment details, truncation and unrelated activit
     });
     assert.ok(result);
     assert.ok(event.summarize(result).length <= 200);
-    assert.ok(String(result.detail.text).length <= 16000);
+    assert.equal(exceededMcpEventDetailLimit(result.detail), null);
   }
 });
 

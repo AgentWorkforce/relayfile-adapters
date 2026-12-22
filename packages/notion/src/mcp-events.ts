@@ -263,7 +263,7 @@ function notionSummary(value: unknown): string {
 /** payload is the fetched Notion page; detail keeps a bounded snapshot. */
 const notionPageUpdatedBase = defineMcpEvent({
   providerId: "notion",
-  revision: 5,
+  revision: 6,
   nextSteps: NOTION_PAGE_UPDATED_NEXT_STEPS,
   sourceWebhookTypes: ["page.created", "page.content_updated", "page.properties_updated", "page.moved", "page.undeleted"],
   filters: [

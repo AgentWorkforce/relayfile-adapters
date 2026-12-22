@@ -35,7 +35,7 @@ test("matching strings and label sets are unchanged and oversized matching field
     { branch: "x".repeat(1025), url: "x".repeat(1025) }), /1024 bytes per string/);
 });
 
-test("summary provenance combines with omitted fields without consulting detail", () => {
+test("declared summary provenance combines with omitted fields", () => {
   for (const summaryTruncated of [false, true]) {
     for (const omitted of [false, true]) {
       const projected = projectMcpEventFields(entry, { id: "i", summary: "already short", url: "u".repeat(omitted ? 1025 : 1024) }, { summaryTruncated });
@@ -58,4 +58,24 @@ test("projection refuses reserved truncated input before field quotas or omissio
   assert.equal(Object.keys(projected.fields).length, 32);
   assert.equal(projected.truncated, true);
   assert.equal(Object.hasOwn(projected.fields, "truncated"), false);
+});
+
+test("record reference URL is retained at 4096 and omitted at 4097 without changing identity", () => {
+  const id = "i".repeat(512);
+  for (const url of ["u".repeat(4096), "u".repeat(4097), "😀".repeat(2048), "😀".repeat(2048) + "x"]) {
+    const recordRef = Object.freeze({ id, path: "/provider/full-record", url });
+    const detail = { url, id, text: "full record" };
+    const omitted = url.length > 4096;
+    for (const summaryTruncated of [false, true]) {
+      const result = projectMcpEventFields(entry, { id: "i" }, { recordRef, summaryTruncated });
+      assert.deepEqual(result.recordRef, { id, path: recordRef.path, ...(!omitted ? { url } : {}) });
+      assert.equal(result.truncated, summaryTruncated || omitted);
+      assert.equal(Object.hasOwn(result.fields, "recordRef"), false);
+      assert.equal(Object.hasOwn(result.fields, "truncated"), false);
+      assert.equal(detail.url, url);
+      assert.equal(recordRef.url, url);
+      assert.notEqual(result.recordRef, recordRef);
+    }
+  }
+  assert.equal(Object.hasOwn(projectMcpEventFields(entry, { id: "i" }), "recordRef"), false);
 });

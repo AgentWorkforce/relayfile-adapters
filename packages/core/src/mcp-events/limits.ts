@@ -8,13 +8,26 @@ export const EVENT_LIMITS = Object.freeze({
   listItems: 128,
   listItemBytes: 256,
   detailBytes: 65536,
+  recordRefUrlChars: 4096,
+  jsonDepth: 64,
 });
 export const MCP_EVENT_SUMMARY_MAX_CHARS = 200;
 export type McpEventFieldValue = string | number | boolean | null | readonly string[];
 export type McpEventFields = Readonly<Record<string, McpEventFieldValue>>;
+export interface McpEventRecordRef {
+  readonly id?: string;
+  readonly url?: string;
+  readonly path?: string;
+}
+export interface McpEventProjectionOptions {
+  readonly summaryTruncated?: boolean;
+  readonly recordRef?: McpEventRecordRef;
+}
 export interface McpEventFieldProjection {
   fields: McpEventFields;
-  /** Send true at the envelope root, omit when false; detail.truncated is independent. */
+  /** Projected reference when supplied; ids and paths are never cut or omitted. */
+  recordRef?: McpEventRecordRef;
+  /** Send true at the envelope root, omit when false; detail markers remain independent inside detail. */
   truncated: boolean;
 }
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -31,7 +44,7 @@ const exceedsBytes = (value: string, limit: number) => value.length > limit || b
 export function projectMcpEventFields(
   entry: { readonly filters: readonly McpEventFilterRule[] },
   values: Readonly<Record<string, unknown>>,
-  presentation: { readonly summaryTruncated?: boolean } = {},
+  presentation: McpEventProjectionOptions = {},
 ): McpEventFieldProjection {
   // Reserved wire metadata is a shape error (400), not an over-limit field
   // (413) or evidence that the provider summary/detail was shortened.
@@ -51,7 +64,16 @@ export function projectMcpEventFields(
   }
   const limit = exceededMcpEventFieldLimit(fields);
   if (limit) throw new RangeError(limit);
-  return { fields: fields as McpEventFields, truncated };
+  let recordRef: McpEventRecordRef | undefined;
+  if (presentation.recordRef !== undefined) {
+    const { url, ...identity } = presentation.recordRef;
+    // Match Control's string.max(4096): UTF-16 units, not encoded URL bytes.
+    if (typeof url === "string" && url.length > EVENT_LIMITS.recordRefUrlChars) {
+      recordRef = identity;
+      truncated = true;
+    } else recordRef = { ...presentation.recordRef };
+  }
+  return { fields: fields as McpEventFields, ...(recordRef !== undefined ? { recordRef } : {}), truncated };
 }
 
 /** Never truncate match fields: truncation can change which subscriptions match. */
@@ -82,6 +104,14 @@ export function exceededMcpEventDetailLimit(detail: unknown): string | null {
   try {
     const serialized = JSON.stringify(detail);
     if (serialized === undefined) return "detail: must be JSON serializable";
-    return exceedsBytes(serialized, EVENT_LIMITS.detailBytes) ? `detail: ${EVENT_LIMITS.detailBytes} bytes` : null;
+    if (exceedsBytes(serialized, EVENT_LIMITS.detailBytes)) return `detail: ${EVENT_LIMITS.detailBytes} bytes`;
+    // Inspect the bounded wire value, so cycles/toJSON and huge raw graphs cannot
+    // expand this walk. The envelope root consumes level zero; detail starts at one.
+    let level: unknown[] = [JSON.parse(serialized)];
+    for (let depth = 1; level.length; depth += 1) {
+      if (depth > EVENT_LIMITS.jsonDepth) return `detail: ${EVENT_LIMITS.jsonDepth} JSON levels including envelope`;
+      level = level.flatMap(value => value && typeof value === "object" ? Object.values(value) : []);
+    }
+    return null;
   } catch { return "detail: must be JSON serializable"; }
 }

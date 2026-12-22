@@ -57,10 +57,13 @@ if (!entry) throw new Error("Unknown MCP event");
 const filters = entry.parseFilters(subscriptionArguments);
 const occurrence = await entry.declaration.normalize(authorizedInput);
 if (occurrence && entry.matches(filters, occurrence.data)) {
-  const { fields, truncated } = entry.projectFields(occurrence.data, occurrence);
+  const { fields, recordRef, truncated } = entry.projectFields(occurrence.data, {
+    ...occurrence,
+    recordRef: providerRecordRef, // Optional { id, url, path }; full URL stays in detail.
+  });
   const detail = entry.declaration.detail(occurrence);
   const wake = entry.declaration.payload(occurrence, inboxName);
-  // Persist fields + detail. Send ...(truncated ? { truncated: true } : {})
+  // Persist projected fields + recordRef and full detail. Send ...(truncated ? { truncated: true } : {})
   // at the envelope root, never inside fields. Leave detail.truncated alone.
 }
 ```
@@ -228,7 +231,7 @@ false-to-true merge on a repeated `sourceId`. Hosts retain all other immutable
 fields and only enqueue subscriptions newly matched by that upgrade. No other
 field is currently upgradable.
 
-Both imports export `EVENT_LIMITS` with these exact UTF-8 limits:
+Both imports export `EVENT_LIMITS` with these exact bounds (byte limits use UTF-8):
 
 | Property | Limit |
 | --- | ---: |
@@ -238,6 +241,8 @@ Both imports export `EVENT_LIMITS` with these exact UTF-8 limits:
 | `listItems` | 128 |
 | `listItemBytes` | 256 |
 | `detailBytes` | 65536 |
+| `recordRefUrlChars` | 4096 UTF-16 code units, matching Control string length |
+| `jsonDepth` | 64 levels, with the envelope root at zero |
 
 Fields may contain strings, finite numbers, booleans, null, or flat string lists.
 The fields/detail byte limits measure serialized JSON. Matching fields are
@@ -245,7 +250,7 @@ refused when oversized, never cut: cutting them could change matching.
 `exceededMcpEventFieldLimit` and `exceededMcpEventDetailLimit` return a reason or
 null. `MCP_EVENT_SUMMARY_MAX_CHARS` is 200, separate from the byte limits.
 Before quota validation, publishers call `entry.projectFields(occurrence.data, occurrence)`
-(or `projectMcpEventFields(entry, values, occurrence)` from core). It returns `{ fields,
+(or `projectMcpEventFields(entry, values, occurrence)` from core). It returns `{ fields, recordRef?,
 truncated }`. Every field named by any filter rule survives unchanged; oversized
 matching values still fail. A non-matching string over 1,024 UTF-8 bytes is
 omitted from fields and sets `truncated: true`, rather than cutting the string
@@ -258,9 +263,18 @@ adapter-shortened summary; already-shortened strings alone cannot reveal this.
 Hosts supply summary/agent through their normal envelope/wake path. Send
 `truncated: true` at the envelope root when the returned flag is true and omit
 the root key when false; never send false or place the marker in `fields`.
-Any later host summary cut also sets that root marker. `detail.truncated` (or
-Notion's `detail.record.truncated`) is independent: leave it inside detail,
-and never OR a detail-only cut into the root marker.
+When the host has a record reference, pass `{ ...occurrence, recordRef }` as
+presentation metadata. The returned `recordRef` keeps `id` and `path` unchanged;
+its `url` stays whole through 4,096 UTF-16 code units and is omitted above that
+limit, setting the same root marker. Never send the original reference after
+projection, and retain its full URL in detail. The caller's reference/data/detail
+are not mutated. An absent reference remains absent. This follows #349's
+record-reference ruling and avoids a permanent 400 for an over-length display
+link. Reference identity and shape validation remain the host's responsibility.
+Detail truncation stays independent: `detail.truncated` (or Notion's
+`detail.record.truncated`) reports a shortened or selected read. A detail-only cut
+never sets the root marker. The root marker covers omitted fields, shortened
+summaries and omitted reference URLs only, preserving the released policy.
 `projectFields` refuses an own `truncated` input key with TypeError before
 projection or quota checks, even if a filter references that key. The reserved
 marker is envelope metadata, never a provider field or evidence from detail.
@@ -365,6 +379,27 @@ edit time. Jira fallback identity excludes authentication/transport metadata and
 uses the recovered native action and occurrence time. Linear removals prefer
 native occurrence time; an explicit null project is unassigned and needs no
 lookup. Summary-truncation provenance is included in the current revisions:
-GitHub 2, Slack 3, Notion 5, Linear/Jira 4 and GitLab 3. Notion retains complete
+GitHub 3, Slack 4, Notion 6, Linear/Jira 5 and GitLab 4. Notion retains complete
 URLs; summary text, matching and source identity stay compatible except for the
 Jira action correction described above.
+
+
+GitHub and Slack use the same `boundedMcpEventDetail` helper as the other
+providers. GitHub retains its full structured read when it fits. Its selected
+snapshot keeps all identity, link and matching metadata. Repeated bodies are
+deduplicated into bounded primary `text`. Deduplication alone does not set
+`detail.truncated` when every distinct text still fits. Distinct parent description text uses
+the remaining budget under its original `pullRequest.body` or `issue.body` key;
+it never becomes a review/comment message. If no parent text fits, its body key
+is omitted rather than presenting an empty description. A null or empty primary stays so,
+including an approval with no message.
+Slack preserves every metadata key and bounds only `text`. Whitespace-only Slack
+messages remain events and receive the summary `New Slack message`.
+
+The detail limit counts the serialized wire value. It also reserves the envelope
+root when checking the 64-level JSON depth limit. A deeply nested Jira ADF record
+therefore uses the existing selected read with flattened text instead of carrying
+its raw `entity`; identifiers and selectors remain unchanged. Metadata alone that
+cannot fit still raises a terminal bound error. Full and selected records both
+report detail content loss through the detail marker. The root marker remains
+independent, covering fields, summaries and reference URLs.

@@ -52,3 +52,24 @@ test("registry projection rejects a reserved field without treating it as presen
     assert.equal(Object.hasOwn(projected.fields, "truncated"), false);
   }
 });
+
+test("registry reference projection keeps the full Notion URL in detail", async () => {
+  assert.equal(EVENT_LIMITS.recordRefUrlChars, 4096);
+  const entry = MCP_EVENT_REGISTRY.get("notion.page.updated")!;
+  const pageId = "0123456789abcdef0123456789abcdef";
+  for (const length of [4096, 4097]) {
+    const url = "https://notion.so/" + "u".repeat(length - "https://notion.so/".length);
+    const occurrence = await entry.declaration.normalize({ workspaceId: "w", connectionId: "n", eventType: "page.content_updated",
+      payload: { id: pageId, title: "Short", url, content: "Full record", last_edited_time: "2026-12-01T00:00:00Z" } });
+    assert.ok(occurrence);
+    const recordRef = { id: pageId, url };
+    const result = entry.projectFields(occurrence.data, { ...occurrence, recordRef });
+    assert.deepEqual(result.recordRef, { id: pageId, ...(length <= 4096 ? { url } : {}) });
+    assert.equal(result.truncated, true, "the field URL already exceeds its independent byte bound");
+    assert.equal(occurrence.data.url, url);
+    assert.equal(occurrence.detail.url, url);
+    assert.equal((occurrence.detail.record as Record<string, unknown>).url, url);
+    assert.equal(recordRef.url, url);
+    assert.ok(entry.matches(entry.parseFilters({ page: pageId }), result.fields));
+  }
+});

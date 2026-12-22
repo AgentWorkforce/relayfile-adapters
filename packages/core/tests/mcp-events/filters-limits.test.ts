@@ -76,3 +76,11 @@ test("detail limits use serialized JSON bytes and reject non-serializable data",
   const circular: Record<string, unknown> = {}; circular.self = circular;
   assert.match(exceededMcpEventDetailLimit(circular)!, /JSON serializable/);
 });
+
+test("detail reserves one envelope level and bounds wire depth before admission", () => {
+  const nested = (depth: number): unknown => depth ? { child: nested(depth - 1) } : "leaf";
+  assert.equal(EVENT_LIMITS.jsonDepth, 64);
+  assert.equal(exceededMcpEventDetailLimit(nested(63)), null);
+  assert.match(exceededMcpEventDetailLimit(nested(64))!, /64 JSON levels/);
+  assert.equal(exceededMcpEventDetailLimit({ text: "[{}]".repeat(100) }), null);
+});

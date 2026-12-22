@@ -46,7 +46,7 @@ for (const [name, make] of cases) {
   });
 }
 
-test("detail-only truncation does not mark the envelope; field omission still does", async () => {
+test("detail truncation stays independent of the root marker", async () => {
   const entry = MCP_EVENT_REGISTRY.get("notion.page.updated")!;
   const occurrence = await entry.declaration.normalize(input("page.content_updated", {
     id: pageId, title: "Short", content: "😀".repeat(40000), last_edited_time: "2026-12-01T00:00:00Z",
