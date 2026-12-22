@@ -29,6 +29,10 @@ export interface McpEventDeclaration {
   providerId: string;
   /** Increment when implementation semantics change without a schema change. */
   revision: number;
+  /** Instructions for a consumer reading full detail. */
+  nextSteps: string;
+  /** Provider webhook families or adapter-normalized source event names. */
+  sourceWebhookTypes: readonly string[];
   definition: McpEventDefinition;
   parseArguments(raw: McpEventRecord): McpEventRecord;
   normalize(input: McpEventInput): Promise<McpEventOccurrence | null>;
@@ -43,6 +47,8 @@ export interface McpEventCatalogEntry {
   providerId: string;
   revision: number;
   packageName: string;
+  nextSteps: string;
+  sourceWebhookTypes: readonly string[];
   definition: McpEventDefinition;
 }
 export function defineMcpEvent(

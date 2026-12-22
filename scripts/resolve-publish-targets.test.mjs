@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { promisify } from 'node:util';
 import test from 'node:test';
 
@@ -106,4 +106,35 @@ test('missing publish skips already-published internal dependencies', async () =
 
   assert.ok(list.includes('gitlab'), `expected gitlab in ${list.join(' ')}`);
   assert.ok(!list.includes('core'), `did not expect core in ${list.join(' ')}`);
+});
+
+
+test('first-release hold excludes the registry from all, missing and groups', async () => {
+  for (const input of ['all', 'missing', 'devtools', 'messaging', 'pm']) {
+    const list = await resolveTargets(input, { RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: '' });
+    assert.ok(!list.includes('mcp-events'), `held registry selected by ${input}`);
+    assert.ok(list.includes('core'));
+  }
+  assert.deepEqual(await resolveTargets('github'), ['core', 'github']);
+});
+
+test('explicit first-release hold refuses registry publication with a clear reason', async () => {
+  await assert.rejects(resolveTargetsRaw('mcp-events'), error => {
+    assert.match(error.stderr, /mcp-events.*held/);
+    assert.match(error.stderr, /owner approval.*trusted-publisher/);
+    return true;
+  });
+});
+
+test('missing is a successful no-op when only the held registry would be new', async () => {
+  const packagesRoot = new URL('../packages/', import.meta.url);
+  const published = readdirSync(packagesRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
+    try {
+      const pkg = JSON.parse(readFileSync(new URL(`${entry.name}/package.json`, packagesRoot), 'utf8'));
+      return pkg.name === '@relayfile/mcp-events' ? [] : [`${pkg.name}@${pkg.version}`];
+    } catch { return []; }
+  });
+  const result = await resolveTargetsRaw('missing', { RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: published.join(' ') });
+  assert.equal(result.stdout, 'packages=\n');
+  assert.match(result.stderr, /nothing to publish/);
 });

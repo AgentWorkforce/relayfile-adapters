@@ -486,6 +486,8 @@ export const GITHUB_PULL_REQUEST_NEXT_STEPS =
 export const githubPullRequestMcpEvent = defineMcpEvent({
   providerId: "github",
   revision: 1,
+  nextSteps: GITHUB_PULL_REQUEST_NEXT_STEPS,
+  sourceWebhookTypes: [...GITHUB_PULL_REQUEST_KINDS],
   definition: GITHUB_PULL_REQUEST_EVENT_DEFINITION,
   parseArguments: parseGitHubPullRequestArguments,
   normalize: githubPullRequestEventFrom,

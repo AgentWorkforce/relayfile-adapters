@@ -45,6 +45,8 @@ const payloadSchema = {
 const declaration = defineMcpEvent({
   providerId: "sample",
   revision: 1,
+  nextSteps: "Read the detail.",
+  sourceWebhookTypes: ["updated"],
   definition: {
     name: "sample.updated",
     description: "An update.",
@@ -71,6 +73,8 @@ test("declarations supply thin inbox payload and separate detail", () => {
   });
   assert.deepEqual(declaration.detail(event), { text: "full" });
   assert.equal(declaration.sourceId(event), "source");
+  for (const patch of [{ nextSteps: "" }, { sourceWebhookTypes: [] }, { sourceWebhookTypes: ["updated", "updated"] }])
+    assert.throws(() => validateMcpEventDeclaration({ ...declaration, ...patch }));
   assert.throws(() =>
     validateMcpEventDeclaration({ ...declaration, revision: 0 }),
   );
@@ -110,9 +114,13 @@ test("generator detects drift, missing builds, invalid exports and duplicate nam
   const root = await mkdtemp(join(tempRoot, "mcp-catalog-"));
   try {
     await mkdir(join(root, "packages/sample/src"), { recursive: true });
+    await mkdir(join(root, "packages/mcp-events/src"), { recursive: true });
+    await mkdir(join(root, "packages/core"), { recursive: true });
+    await writeFile(join(root, "packages/mcp-events/package.json"), JSON.stringify({ name: "@relayfile/mcp-events", version: "0.1.0", type: "module" }));
+    await writeFile(join(root, "packages/core/package.json"), JSON.stringify({ name: "@relayfile/adapter-core", version: "1.0.0", type: "module" }));
     await writeFile(
       join(root, "packages/sample/package.json"),
-      JSON.stringify({ name: "@relayfile/adapter-sample", type: "module" }),
+      JSON.stringify({ name: "@relayfile/adapter-sample", version: "1.0.0", type: "module" }),
     );
     let generation = await generateMcpEventCatalog(root);
     assert.deepEqual(generation.adaptersWithoutMcpEvents, [
@@ -137,6 +145,8 @@ test("generator detects drift, missing builds, invalid exports and duplicate nam
     const descriptor = JSON.stringify({
       providerId: "sample",
       revision: 1,
+      nextSteps: declaration.nextSteps,
+      sourceWebhookTypes: declaration.sourceWebhookTypes,
       definition: declaration.definition,
     });
     const source = `const declaration = ${descriptor}; for (const key of ["parseArguments","normalize","matches","summarize","sourceId","detail","payload"]) declaration[key] = () => null; export const mcpEvents = [declaration];`;
@@ -146,6 +156,8 @@ test("generator detects drift, missing builds, invalid exports and duplicate nam
       {
         providerId: "sample",
         revision: 1,
+        nextSteps: declaration.nextSteps,
+        sourceWebhookTypes: declaration.sourceWebhookTypes,
         packageName: "@relayfile/adapter-sample",
         definition: declaration.definition,
       },
@@ -167,6 +179,22 @@ test("generator detects drift, missing builds, invalid exports and duplicate nam
     );
     assert.ok(ts.includes('"sample.updated"'));
     assert.ok(ts.includes(version));
+    const registry = join(root, "packages/mcp-events/src/registry.generated.ts");
+    assert.ok((await readFile(registry, "utf8")).includes('"@relayfile/adapter-sample/mcp-events"'));
+    const snapshot = join(root, "packages/mcp-events/src/catalog.generated.ts");
+    assert.ok((await readFile(snapshot, "utf8")).includes(version));
+    await writeFile(snapshot, "stale");
+    await assert.rejects(writeMcpEventCatalog({ repoRoot: root, check: true }), /out of sync/);
+    await writeMcpEventCatalog({ repoRoot: root });
+    const manifest = JSON.parse(await readFile(join(root, "packages/mcp-events/package.json"), "utf8"));
+    assert.deepEqual(manifest.dependencies, { "@relayfile/adapter-core": "1.0.0", "@relayfile/adapter-sample": "1.0.0" });
+    await writeFile(registry, "stale");
+    await assert.rejects(writeMcpEventCatalog({ repoRoot: root, check: true }), /out of sync/);
+    await writeMcpEventCatalog({ repoRoot: root });
+    await writeFile(join(root, "packages/mcp-events/package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+    await assert.rejects(writeMcpEventCatalog({ repoRoot: root, check: true }), /out of sync/);
+    await writeMcpEventCatalog({ repoRoot: root });
+    await writeMcpEventCatalog({ repoRoot: root, check: true });
     await mkdir(join(root, "packages/duplicate/src"), { recursive: true });
     await mkdir(join(root, "packages/duplicate/dist"));
     await writeFile(

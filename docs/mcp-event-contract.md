@@ -7,7 +7,7 @@ Node imports, transport/database dependencies or Relayfile mount requirement.
 
 Each declaration owns a short discovery definition (description at most 400 characters) (`name`, `description`,
 `delivery`, subscription `inputSchema`, thin wake `payloadSchema`), a semantic
-`revision`, an argument parser, a filter matcher, webhook/record normalization,
+`revision`, `nextSteps` text, `sourceWebhookTypes`, an argument parser, a filter matcher, webhook/record normalization,
 a summary bounded to 200 characters, stable source ID, and full detail record.
 Normalization is asynchronous so dedupe hashing can use Web Crypto in Workers
 and Node. Provider-specific typed helpers may also be exported by the adapter.
@@ -32,8 +32,9 @@ npx adapter-core mcp-events check
 
 The committed JSON and TypeScript catalogue contains discovery metadata, provider
 and package ownership, semantic revisions, and a SHA-256 catalogue version.
-The version includes the explicit list of adapters without declarations. It is
-not a runtime registry: consumers import executable declarations from adapters.
+The version includes the explicit list of adapters without declarations. The
+same generator also updates the aggregate registry imports and dependency ranges
+in `@relayfile/mcp-events`; drift checking covers all of these artifacts.
 Increment a declaration revision when its behavior changes without a schema
 change. Missing builds, malformed declarations and duplicate names fail generation. Discovery schemas are validated as JSON Schema 2020-12 in the Node generator. Payload schemas must require string `agent` and `summary`, with a summary limit of at most 200 characters. Shared truncation preserves surrogate pairs so event inserts remain valid JSON text.
 The existing core `catalog:check` task runs after all workspace builds and checks
@@ -41,6 +42,65 @@ MCP event drift in the root gate. Feature PRs leave versions to the publish work
 
 The wire contract follows [OpenAI MCP Events](https://developers.openai.com/plugins/build/mcp-events)
 and the [MCP Events draft](https://github.com/modelcontextprotocol/ext-events/blob/main/docs/design-sketch-proposal.md).
+
+## One registry for consumers
+
+`@relayfile/mcp-events` is the aggregate runtime entry point for Node and Workers:
+
+```ts
+import { MCP_EVENT_REGISTRY } from "@relayfile/mcp-events";
+
+const discovery = MCP_EVENT_REGISTRY.envelope(); // { catalogVersion, events }
+const entry = MCP_EVENT_REGISTRY.get(eventName);
+if (!entry) throw new Error("Unknown MCP event");
+const filters = entry.parseFilters(subscriptionArguments);
+const occurrence = await entry.declaration.normalize(authorizedInput);
+if (occurrence && entry.matches(filters, occurrence.data)) {
+  const detail = entry.declaration.detail(occurrence);
+  const wake = entry.declaration.payload(occurrence, inboxName);
+  // Persist and deliver through the host's existing event transport.
+}
+```
+
+`list()` returns all executable entries in deterministic name order; `get(name)`
+returns an entry or `undefined`. Each exposes `name`, short `description`, schemas,
+`delivery`, provider/package ownership, revision, `nextSteps`, `sourceWebhookTypes`,
+`parseFilters`, `matches`, and the complete executable `declaration`. The parser
+and matcher are the original provider functions, preserving existing canonical
+filters and subscription IDs. `catalogVersion` and the exported
+`MCP_EVENT_CATALOG_VERSION` identify the aggregate's own generated snapshot. The snapshot is generated alongside core metadata; a later core metadata update cannot silently relabel or invalidate an older registry.
+`envelope()` returns JSON-compatible flattened discovery entries with that version.
+
+`sourceWebhookTypes` names the provider families (GitHub, with an optional action
+suffix on ingress) or adapter-normalized event names (Slack/Notion). Hosts still
+perform provider webhook normalization and supply any fetched record/context
+required below. The registry does not create subscriptions, fetch credentials,
+make network requests or touch the file tree at import time.
+
+Adding a provider declaration and running generation updates the aggregate's
+imports, snapshot and exact dependency versions. Consumers adopt it by bumping this one package;
+they do not add provider imports or copy schemas. Build all workspace packages
+before running generation, then reconcile `package-lock.json` if dependencies
+changed. Consumers of a provider alone may still use its direct export.
+
+The new aggregate is temporarily held from release in
+`scripts/resolve-publish-targets.mjs`. `all`, `missing` and group aliases skip it;
+naming `mcp-events` explicitly is refused. Remove that hold only in the PR carrying
+owner publish approval after npm first-release/trusted-publisher setup is ready.
+Unrelated releases continue normally; a `missing` run with nothing else new exits
+successfully without publishing.
+
+The aggregate requires Node 22 or newer (matching core); its runtime also bundles
+for Workers. Its dependency versions form a tested release set. The publish
+workflow reconciles the lockfile, then installs and imports the actual candidate
+tarballs outside workspace links before publishing. A registry release with
+`version: none` is refused if the resolver skipped any of its exact dependencies;
+use a normal version bump to publish the complete set.
+
+The generated declaration array preserves provider extension types. A consumer
+can narrow `entry.declaration` with `"resolveArguments" in entry.declaration` and
+call Slack's typed resolver through the aggregate, without a provider import.
+The same approach retains other provider-specific normalization hooks.
 
 ## Provider exports and filters
 

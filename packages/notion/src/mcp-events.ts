@@ -274,6 +274,8 @@ function notionSummary(value: unknown): string {
 const notionPageUpdatedBase = defineMcpEvent({
   providerId: "notion",
   revision: 1,
+  nextSteps: NOTION_PAGE_UPDATED_NEXT_STEPS,
+  sourceWebhookTypes: ["page.created", "page.content_updated", "page.properties_updated", "page.moved", "page.undeleted"],
   definition: NOTION_PAGE_UPDATED_EVENT_DEFINITION,
   parseArguments: parseNotionPageUpdatedArguments,
   matches: matchesNotionPageUpdatedFilter,
