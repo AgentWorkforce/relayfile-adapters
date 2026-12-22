@@ -108,25 +108,36 @@ test('missing publish skips already-published internal dependencies', async () =
   assert.ok(!list.includes('core'), `did not expect core in ${list.join(' ')}`);
 });
 
-
-test('first-release hold excludes the registry from all, missing and groups', async () => {
-  for (const input of ['all', 'missing', 'devtools', 'messaging', 'pm']) {
-    const list = await resolveTargets(input, { RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: '' });
-    assert.ok(!list.includes('mcp-events'), `held registry selected by ${input}`);
-    assert.ok(list.includes('core'));
-  }
-  assert.deepEqual(await resolveTargets('github'), ['core', 'github']);
+test('releasing the registry selects exactly its dependency set, registry last', async () => {
+  const list = await resolveTargets('mcp-events', { INPUT_VERSION: 'minor' });
+  assert.deepEqual([...list].sort(), ['core', 'github', 'mcp-events', 'notion', 'slack']);
+  assert.equal(list.at(-1), 'mcp-events');
+  assert.ok((await resolveTargets('all')).includes('mcp-events'));
 });
 
-test('explicit first-release hold refuses registry publication with a clear reason', async () => {
-  await assert.rejects(resolveTargetsRaw('mcp-events'), error => {
-    assert.match(error.stderr, /mcp-events.*held/);
-    assert.match(error.stderr, /owner approval.*trusted-publisher/);
+const hold = { RESOLVE_PUBLISH_TARGETS_EXTRA_HOLDS: 'mcp-events' };
+
+test('a first-release hold excludes the package from all, missing and groups', async () => {
+  for (const input of ['all', 'missing', 'devtools', 'messaging', 'pm']) {
+    const list = await resolveTargets(input, { ...hold, RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: '' });
+    assert.ok(!list.includes('mcp-events'), `held package selected by ${input}`);
+    assert.ok(list.includes('core'));
+  }
+  assert.deepEqual(await resolveTargets('github', hold), ['core', 'github']);
+});
+
+test('naming a held package, or one that depends on it, is refused with a clear reason', async () => {
+  await assert.rejects(resolveTargetsRaw('mcp-events', hold), error => {
+    assert.match(error.stderr, /"mcp-events" is held: .*owner approval/);
+    return true;
+  });
+  await assert.rejects(resolveTargetsRaw('github', { RESOLVE_PUBLISH_TARGETS_EXTRA_HOLDS: 'core' }), error => {
+    assert.match(error.stderr, /Cannot release "github": dependency "core" is held/);
     return true;
   });
 });
 
-test('missing is a successful no-op when only the held registry would be new', async () => {
+test('missing is a successful no-op when only a held package would be new', async () => {
   const packagesRoot = new URL('../packages/', import.meta.url);
   const published = readdirSync(packagesRoot, { withFileTypes: true }).filter(entry => entry.isDirectory()).flatMap(entry => {
     try {
@@ -134,7 +145,7 @@ test('missing is a successful no-op when only the held registry would be new', a
       return pkg.name === '@relayfile/mcp-events' ? [] : [`${pkg.name}@${pkg.version}`];
     } catch { return []; }
   });
-  const result = await resolveTargetsRaw('missing', { RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: published.join(' ') });
+  const result = await resolveTargetsRaw('missing', { ...hold, RESOLVE_PUBLISH_TARGETS_NPM_PUBLISHED: published.join(' ') });
   assert.equal(result.stdout, 'packages=\n');
   assert.match(result.stderr, /nothing to publish/);
 });
