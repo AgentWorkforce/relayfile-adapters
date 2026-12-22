@@ -34,3 +34,14 @@ test("matching strings and label sets are unchanged and oversized matching field
   assert.throws(() => projectMcpEventFields({ filters: [{ argument: "branchPrefix", fields: ["branch"] }] },
     { branch: "x".repeat(1025), url: "x".repeat(1025) }), /1024 bytes per string/);
 });
+
+test("summary provenance combines with omitted fields without consulting detail", () => {
+  for (const summaryTruncated of [false, true]) {
+    for (const omitted of [false, true]) {
+      const projected = projectMcpEventFields(entry, { id: "i", summary: "already short", url: "u".repeat(omitted ? 1025 : 1024) }, { summaryTruncated });
+      assert.equal(projected.truncated, summaryTruncated || omitted);
+      assert.equal(Object.hasOwn(projected.fields, "summaryTruncated"), false);
+      assert.equal(Object.hasOwn(projected.fields, "truncated"), false);
+    }
+  }
+});

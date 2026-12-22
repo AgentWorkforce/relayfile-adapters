@@ -1,5 +1,6 @@
 import type { ConnectionProvider, ProxyResponse } from "@relayfile/sdk";
 import { createHmac } from 'node:crypto';
+import { jiraIssueMcpEvent } from '../mcp-events.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -106,6 +107,37 @@ describe('normalizeJiraWebhook', () => {
     assert.equal(normalized.eventType, 'issue.completed');
     assert.equal(normalized.objectType, 'issue');
     assert.equal(normalized.objectId, '10001');
+  });
+
+  it('MCP distinguishes edits after completion from a real completion transition', async () => {
+    for (const [changelog, expected] of [
+      [{ items: [{ field: 'summary' }] }, 'updated'],
+      [{ items: [{ fieldId: 'description' }] }, 'updated'],
+      [{ histories: [{ items: [{ field: 'summary' }] }] }, 'updated'],
+      [{ items: [{ field: 'status', fromString: 'In Progress', toString: 'Done' }] }, 'completed'],
+      [{ items: [{ fieldId: 'resolution', toString: 'Fixed' }] }, 'completed'],
+      [undefined, 'completed'],
+      [{ items: [] }, 'completed'],
+    ] as const) {
+      const normalized = normalizeJiraWebhook({
+        webhookEvent: 'jira:issue_updated',
+        issue: { id: '10001', key: 'ENG-42', fields: {
+          summary: 'Ship', status: { name: 'Done', statusCategory: { key: 'done' } },
+        } },
+        ...(changelog ? { changelog } : {}),
+      }, {
+        config: { sharedSecret: SHARED_SECRET },
+        headers: { authorization: `JWT ${signJwt()}` },
+        method: METHOD, nowSeconds: NOW, path: PATH, query: QUERY,
+      });
+      assert.equal(normalized.eventType, 'issue.completed', 'legacy VFS behavior stays compatible');
+      const occurrence = await jiraIssueMcpEvent.normalize({ workspaceId: 'w', ...normalized });
+      assert.ok(occurrence);
+      assert.equal(occurrence.data.action, expected);
+      assert.equal(occurrence.data.summary, `ENG-42 issue ${expected}: Ship`);
+      assert.equal(jiraIssueMcpEvent.matches({ issue: 'ENG-42', actions: ['updated'] }, occurrence.data), expected === 'updated');
+      assert.equal(jiraIssueMcpEvent.matches({ issue: 'ENG-42', actions: ['completed'] }, occurrence.data), expected === 'completed');
+    }
   });
 
   it('classifies canceled issue status transitions as completed events', () => {

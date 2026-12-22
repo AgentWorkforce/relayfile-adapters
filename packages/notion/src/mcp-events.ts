@@ -231,6 +231,7 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
     sourceTimestamped: !Number.isNaN(occurredAt.getTime()),
   }));
   return {
+    summaryTruncated: summaryPoints.length > 200,
     sourceId: `notion:${(await eventHash(JSON.stringify([input.workspaceId, input.connectionId.trim(), identity]))).slice(0, 40)}`,
     occurredAt: Number.isNaN(occurredAt.getTime()) ? null : occurredAt,
     data,
@@ -262,7 +263,7 @@ function notionSummary(value: unknown): string {
 /** payload is the fetched Notion page; detail keeps a bounded snapshot. */
 const notionPageUpdatedBase = defineMcpEvent({
   providerId: "notion",
-  revision: 4,
+  revision: 5,
   nextSteps: NOTION_PAGE_UPDATED_NEXT_STEPS,
   sourceWebhookTypes: ["page.created", "page.content_updated", "page.properties_updated", "page.moved", "page.undeleted"],
   filters: [

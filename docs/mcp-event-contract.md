@@ -57,11 +57,11 @@ if (!entry) throw new Error("Unknown MCP event");
 const filters = entry.parseFilters(subscriptionArguments);
 const occurrence = await entry.declaration.normalize(authorizedInput);
 if (occurrence && entry.matches(filters, occurrence.data)) {
-  const { fields, truncated } = entry.projectFields(occurrence.data);
+  const { fields, truncated } = entry.projectFields(occurrence.data, occurrence);
   const detail = entry.declaration.detail(occurrence);
   const wake = entry.declaration.payload(occurrence, inboxName);
-  // Persist fields + detail and propagate the truncation flag through the
-  // host transport, OR-ing it with any title/detail truncation flag.
+  // Persist fields + detail. Send ...(truncated ? { truncated: true } : {})
+  // at the envelope root, never inside fields. Leave detail.truncated alone.
 }
 ```
 
@@ -244,15 +244,23 @@ The fields/detail byte limits measure serialized JSON. Matching fields are
 refused when oversized, never cut: cutting them could change matching.
 `exceededMcpEventFieldLimit` and `exceededMcpEventDetailLimit` return a reason or
 null. `MCP_EVENT_SUMMARY_MAX_CHARS` is 200, separate from the byte limits.
-Before quota validation, publishers call `entry.projectFields(occurrence.data)`
-(or `projectMcpEventFields(entry, values)` from core). It returns `{ fields,
+Before quota validation, publishers call `entry.projectFields(occurrence.data, occurrence)`
+(or `projectMcpEventFields(entry, values, occurrence)` from core). It returns `{ fields,
 truncated }`. Every field named by any filter rule survives unchanged; oversized
 matching values still fail. A non-matching string over 1,024 UTF-8 bytes is
 omitted from fields and sets `truncated: true`, rather than cutting the string
 or refusing the event. Full values stay in the unchanged occurrence data/detail.
 The helper also separates envelope-owned `summary`, `agent` and `text` from
-fields. Hosts supply summary/agent through their normal envelope/wake path and
-combine the returned flag with existing title/detail truncation markers.
+fields. Every normalizer reports `occurrence.summaryTruncated` when its summary
+builder cuts at the summary limit. Pass the occurrence as the second argument
+(third in core) so the returned boolean covers both omitted fields and an
+adapter-shortened summary; already-shortened strings alone cannot reveal this.
+Hosts supply summary/agent through their normal envelope/wake path. Send
+`truncated: true` at the envelope root when the returned flag is true and omit
+the root key when false; never send false or place the marker in `fields`.
+Any later host summary cut also sets that root marker. `detail.truncated` (or
+Notion's `detail.record.truncated`) is independent: leave it inside detail,
+and never OR a detail-only cut into the root marker.
 `projectFields` validates all remaining field bounds and raises RangeError on a
 quota violation; hosts classify shape and size refusals as permanent 400/413
 and log the event name and sourceId. Only an unknown-event 409 is retryable.
@@ -346,9 +354,15 @@ limits; the cross-repo field-projection policy is tracked in #349.
 
 Jira webhook normalization keeps MCP parent context under `_webhook.issue`, so
 existing flat comment mirror paths remain stable. Native issue deletion wins
-over terminal-state inference, while actual terminal updates keep `completed`.
+over terminal-state inference. An explicit changelog containing only fields
+other than status/resolution makes an edit to an already-terminal issue
+`updated`; actual terminal transitions and updates without changelog evidence
+keep `completed`. The existing VFS normalizer behavior stays compatible.
 Comment occurrence times use comment/envelope timestamps, never the parent issue's
 edit time. Jira fallback identity excludes authentication/transport metadata and
 uses the recovered native action and occurrence time. Linear removals prefer
 native occurrence time; an explicit null project is unassigned and needs no
-lookup. Linear and Jira declarations use revision 3 for these semantics; GitLab uses revision 2; Notion uses revision 4 for complete URL retention.
+lookup. Summary-truncation provenance is included in the current revisions:
+GitHub 2, Slack 3, Notion 5, Linear/Jira 4 and GitLab 3. Notion retains complete
+URLs; summary text, matching and source identity stay compatible except for the
+Jira action correction described above.

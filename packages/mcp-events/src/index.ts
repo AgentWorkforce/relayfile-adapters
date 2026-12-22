@@ -29,7 +29,7 @@ export interface McpEventRegistryEntry extends McpEventDefinition {
   parseFilters(input: McpEventRecord): McpEventRecord;
   matches(filters: McpEventRecord, fields: McpEventRecord): boolean;
   /** Transport fields and a truncation flag; full occurrence data/detail stay intact. */
-  projectFields(values: McpEventRecord): McpEventFieldProjection;
+  projectFields(values: McpEventRecord, presentation?: { readonly summaryTruncated?: boolean }): McpEventFieldProjection;
   /** Provider normalization, summary, source identity and full-detail functions. */
   readonly declaration: RegisteredMcpEventDeclaration;
 }
@@ -61,7 +61,7 @@ const entries: readonly McpEventRegistryEntry[] = Object.freeze(
     ...(declaration.upgradable !== undefined ? { upgradable: Object.freeze([...declaration.upgradable]) } : {}),
     parseFilters: declaration.parseArguments,
     matches: (filters: McpEventRecord, fields: McpEventRecord) => matchesMcpEventFilters({ filters: declaration.filters }, filters, fields),
-    projectFields: (values: McpEventRecord) => projectMcpEventFields(declaration, values),
+    projectFields: (values: McpEventRecord, presentation?: { readonly summaryTruncated?: boolean }) => projectMcpEventFields(declaration, values, presentation),
     declaration,
   })).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 );

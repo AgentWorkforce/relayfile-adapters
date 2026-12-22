@@ -17,10 +17,12 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Changed
 
+- `@relayfile/mcp-events` carries adapter summary-truncation provenance into the envelope marker, independently of detail truncation.
 - `@relayfile/adapter-slack` matches resolved/native channel IDs and declares mention as the sole boolean upgrade field.
 
 ### Fixed
 
+- `@relayfile/adapter-jira` reports edits to already-completed issues as updates when their changelog contains no status or resolution transition.
 - `@relayfile/adapter-core` raises MCP lists to 128 items and projects over-length non-matching display strings out of fields while retaining full detail and matching values.
 - `@relayfile/adapter-core` bounds selected detail-prefix probes before materializing code points for large inputs.
 - `@relayfile/adapter-notion` preserves full URLs in detail instead of clipping them; publishers omit over-length URL fields with a truncation marker.

@@ -228,7 +228,13 @@ export async function githubBranchEventFrom(
   const headMessage = body(head?.message);
   const headline = `${actor ?? "someone"} ${action} branch ${branch} in ${repo}`;
   const pushedAt = integer(repository?.pushed_at);
+  const { summary, truncated: summaryTruncated } = summarize(
+    action === "updated" && headMessage
+      ? `${headline}: ${headMessage}`
+      : headline,
+  );
   return {
+    summaryTruncated,
     sourceId: await sourceIdOf(input),
     // The push's own time (Unix seconds). The head commit may be much older than its new branch.
     occurredAt: pushedAt === null ? null : new Date(pushedAt * 1_000),
@@ -241,11 +247,7 @@ export async function githubBranchEventFrom(
       previousSha,
       url,
       // A new branch's head commit is often old and not its news; a push's is.
-      summary: summarize(
-        action === "updated" && headMessage
-          ? `${headline}: ${headMessage}`
-          : headline,
-      ),
+      summary,
     },
     detail: {
       repo,
@@ -284,7 +286,7 @@ export const GITHUB_BRANCH_NEXT_STEPS =
 
 export const githubBranchMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 1,
+  revision: 2,
   nextSteps: GITHUB_BRANCH_NEXT_STEPS,
   sourceWebhookTypes: ["push"],
   filters: [

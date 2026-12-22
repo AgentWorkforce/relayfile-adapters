@@ -14,7 +14,7 @@ export type McpEventFieldValue = string | number | boolean | null | readonly str
 export type McpEventFields = Readonly<Record<string, McpEventFieldValue>>;
 export interface McpEventFieldProjection {
   fields: McpEventFields;
-  /** OR with any existing title/detail truncation flag on the transport envelope. */
+  /** Send true at the envelope root, omit when false; detail.truncated is independent. */
   truncated: boolean;
 }
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -31,10 +31,11 @@ const exceedsBytes = (value: string, limit: number) => value.length > limit || b
 export function projectMcpEventFields(
   entry: { readonly filters: readonly McpEventFilterRule[] },
   values: Readonly<Record<string, unknown>>,
+  presentation: { readonly summaryTruncated?: boolean } = {},
 ): McpEventFieldProjection {
   const matching = new Set(entry.filters.flatMap(rule => [...rule.fields]));
   const fields: Record<string, unknown> = Object.create(null);
-  let truncated = false;
+  let truncated = presentation.summaryTruncated === true;
   for (const [key, value] of Object.entries(values)) {
     if (!matching.has(key)) {
       if (["agent", "summary", "text"].includes(key)) continue;

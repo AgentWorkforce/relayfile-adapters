@@ -216,7 +216,13 @@ export async function githubIssueEventFrom(
   const mainText = body(kind === "issue_comment" ? comment?.body : issue.body);
   const what = label ? ` (${label})` : assignee ? ` (${assignee})` : "";
   const headline = `${actor ?? "someone"} ${headlineVerb(kind, action)} ${repo}#${issueNumber}${title ? ` "${title}"` : ""}${what}`;
+  const { summary, truncated: summaryTruncated } = summarize(
+    mainText && kind === "issue_comment"
+      ? `${headline}: ${mainText}`
+      : headline,
+  );
   return {
+    summaryTruncated,
     sourceId: await sourceIdOf(input),
     occurredAt: timestamp(
       comment?.updated_at,
@@ -233,11 +239,7 @@ export async function githubIssueEventFrom(
       url,
       labels,
       label,
-      summary: summarize(
-        mainText && kind === "issue_comment"
-          ? `${headline}: ${mainText}`
-          : headline,
-      ),
+      summary,
     },
     detail: {
       repo,
@@ -290,7 +292,7 @@ export const GITHUB_ISSUE_NEXT_STEPS =
 
 export const githubIssueMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 1,
+  revision: 2,
   nextSteps: GITHUB_ISSUE_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_ISSUE_KINDS],
   filters: [
