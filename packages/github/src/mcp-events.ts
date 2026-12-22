@@ -249,7 +249,6 @@ export type GitHubWebhookInput = {
 export type GitHubPullRequestEvent = {
   sourceId: string;
   summaryTruncated?: boolean;
-  detailTruncated?: boolean;
   occurredAt: Date | null;
   match: GitHubPullRequestMatchFields;
   /** The thin event payload, without `agent` (added per inbox). */

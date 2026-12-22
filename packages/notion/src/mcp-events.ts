@@ -232,7 +232,6 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
   }));
   return {
     summaryTruncated: summaryPoints.length > 200,
-    detailTruncated: object(detail.record)?.truncated === true,
     sourceId: `notion:${(await eventHash(JSON.stringify([input.workspaceId, input.connectionId.trim(), identity]))).slice(0, 40)}`,
     occurredAt: Number.isNaN(occurredAt.getTime()) ? null : occurredAt,
     data,

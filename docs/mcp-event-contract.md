@@ -271,12 +271,10 @@ projection, and retain its full URL in detail. The caller's reference/data/detai
 are not mutated. An absent reference remains absent. This follows #349's
 record-reference ruling and avoids a permanent 400 for an over-length display
 link. Reference identity and shape validation remain the host's responsibility.
-Normalizers also report `occurrence.detailTruncated` when a bounded read omits or
-shortens content. Projection includes this provenance in the root marker, per
-the patch ruling in #349. `detail.truncated` (or Notion's
-`detail.record.truncated`) stays inside detail as well. This supersedes the earlier
-rule that a detail-only cut did not mark the envelope. Any later host cut also
-sets the root marker.
+Detail truncation stays independent: `detail.truncated` (or Notion's
+`detail.record.truncated`) reports a shortened or selected read. A detail-only cut
+never sets the root marker. The root marker covers omitted fields, shortened
+summaries and omitted reference URLs only, preserving the released policy.
 `projectFields` refuses an own `truncated` input key with TypeError before
 projection or quota checks, even if a filter references that key. The reserved
 marker is envelope metadata, never a provider field or evidence from detail.
@@ -401,4 +399,5 @@ root when checking the 64-level JSON depth limit. A deeply nested Jira ADF recor
 therefore uses the existing selected read with flattened text instead of carrying
 its raw `entity`; identifiers and selectors remain unchanged. Metadata alone that
 cannot fit still raises a terminal bound error. Full and selected records both
-report any content loss through the detail and root markers.
+report detail content loss through the detail marker. The root marker remains
+independent, covering fields, summaries and reference URLs.

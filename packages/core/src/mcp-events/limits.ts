@@ -21,14 +21,13 @@ export interface McpEventRecordRef {
 }
 export interface McpEventProjectionOptions {
   readonly summaryTruncated?: boolean;
-  readonly detailTruncated?: boolean;
   readonly recordRef?: McpEventRecordRef;
 }
 export interface McpEventFieldProjection {
   fields: McpEventFields;
   /** Projected reference when supplied; ids and paths are never cut or omitted. */
   recordRef?: McpEventRecordRef;
-  /** Send true at the envelope root, omit when false; detail markers also remain inside detail. */
+  /** Send true at the envelope root, omit when false; detail markers remain independent inside detail. */
   truncated: boolean;
 }
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -52,7 +51,7 @@ export function projectMcpEventFields(
   if (Object.hasOwn(values, "truncated")) throw new TypeError("fields: truncated is reserved");
   const matching = new Set(entry.filters.flatMap(rule => [...rule.fields]));
   const fields: Record<string, unknown> = Object.create(null);
-  let truncated = presentation.summaryTruncated === true || presentation.detailTruncated === true;
+  let truncated = presentation.summaryTruncated === true;
   for (const [key, value] of Object.entries(values)) {
     if (!matching.has(key)) {
       if (["agent", "summary", "text"].includes(key)) continue;

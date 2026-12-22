@@ -23,7 +23,6 @@ export type GitHubWebhookInput = {
 export type GitHubEvent = {
   sourceId: string;
   summaryTruncated?: boolean;
-  detailTruncated?: boolean;
   occurredAt: Date | null;
   /** The thin event payload, without `agent` (added per inbox). Subscription filters read it. */
   data: Record<string, unknown> & { repo: string };
@@ -160,7 +159,7 @@ export async function sourceIdOf(input: GitHubWebhookInput): Promise<string> {
 /** Bound a full GitHub read, prioritizing the primary message before parent context. */
 export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }>(
   event: T,
-): Omit<T, "detail"> & { detail: Record<string, unknown>; detailTruncated: boolean } {
+): Omit<T, "detail"> & { detail: Record<string, unknown> } {
   const selected: Record<string, unknown> = { ...event.detail };
   for (const key of ["pullRequest", "issue", "review", "comment", "headCommit"]) {
     const value = record(selected[key]);
@@ -206,5 +205,5 @@ export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }
       truncated: true,
     };
   });
-  return { ...event, detail, detailTruncated: detail.truncated === true };
+  return { ...event, detail };
 }

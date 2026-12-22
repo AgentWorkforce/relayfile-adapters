@@ -15,8 +15,6 @@ export interface McpEventOccurrence {
   sourceId: string;
   /** Summary was shortened by the adapter. */
   summaryTruncated?: boolean;
-  /** Detail was shortened or a selected snapshot replaced the full record. */
-  detailTruncated?: boolean;
   occurredAt: Date | null;
   match: McpEventRecord;
   /** Thin wake payload before the inbox-specific agent field is added. */
@@ -81,14 +79,6 @@ export function defineMcpEvent(
 ): McpEventDeclaration {
   return {
     ...input,
-    normalize: async (source) => {
-      const event = await input.normalize(source);
-      if (!event) return null;
-      const record = event.detail.record;
-      const recordTruncated = record && typeof record === "object" && !Array.isArray(record)
-        && (record as McpEventRecord).truncated === true;
-      return { ...event, detailTruncated: event.detailTruncated === true || event.detail.truncated === true || Boolean(recordTruncated) };
-    },
     summarize: (event) => shortSummary(String(event.data.summary ?? "")),
     sourceId: (event) => event.sourceId,
     detail: (event) => event.detail,

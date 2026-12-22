@@ -143,7 +143,6 @@ export type SlackMessageInput = {
 export type SlackMessageCreatedEvent = {
   sourceId: string;
   summaryTruncated?: boolean;
-  detailTruncated?: boolean;
   occurredAt: Date | null;
   match: {
     channel: string;
@@ -217,7 +216,6 @@ export async function slackMessageCreatedEventFrom(
     ...(truncated ? { truncated: true } : {}),
   }));
   return {
-    detailTruncated: detail.truncated === true,
     summaryTruncated,
     sourceId,
     occurredAt:

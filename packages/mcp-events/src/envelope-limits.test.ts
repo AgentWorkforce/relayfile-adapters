@@ -62,8 +62,13 @@ async function envelope(name: string, args: Record<string, unknown>, source: Mcp
 for (const [name, args, make] of fixtures) {
   test(`${name}: oversized and degenerate v2 envelopes obey all exported bounds`, async () => {
     const oversized = await envelope(name, args, make(body));
-    assert.equal(oversized.event.detailTruncated, true);
-    assert.equal(oversized.wire.truncated, true);
+    const detailRecord = oversized.event.detail.record as Record<string, unknown> | undefined;
+    assert.equal(oversized.event.detail.truncated === true || detailRecord?.truncated === true, true);
+    // Isolate detail loss from any independently shortened message summary.
+    const entry = MCP_EVENT_REGISTRY.get(name)!;
+    const projected = entry.projectFields({ ...oversized.event.data, summary: "Short" }, { ...oversized.event, summaryTruncated: false });
+    assert.equal(projected.truncated, false);
+    assert.equal(Object.hasOwn({ ...(projected.truncated ? { truncated: true } : {}) }, "truncated"), false);
     const empty = await envelope(name, args, make(name === "slack.message.created" ? " \t\n " : ""));
     if (name === "slack.message.created") assert.equal(empty.wire.summary, "New Slack message");
   });
@@ -80,7 +85,7 @@ test("deep Jira ADF becomes a flat, marked read without changing match fields", 
     const { event, wire } = await envelope(name, { issue: "i" }, source);
     assert.equal(event.detail.text, "Deep note");
     assert.equal(event.detail.truncated, true);
-    assert.equal(wire.truncated, true);
+    assert.equal(Object.hasOwn(wire, "truncated"), false);
     assert.equal(Object.hasOwn(event.detail, "entity"), false);
     assert.equal(event.data.issueId, "i");
   }
@@ -118,8 +123,7 @@ for (const name of ["github.pull_request", "slack.message.created"]) {
     assert.equal(full.detail.text, exact);
     const above = await envelope(name, args, source(exact + "文"));
     assert.equal(above.event.detail.truncated, true);
-    assert.equal(above.event.detailTruncated, true);
-    assert.equal(above.wire.truncated, true);
+    assert.equal(Object.hasOwn(above.wire, "truncated"), name === "slack.message.created");
     assert.ok((exact + "文").startsWith(String(above.event.detail.text)));
     assert.equal(new TextDecoder().decode(new TextEncoder().encode(String(above.event.detail.text))), above.event.detail.text);
     if (name === "github.pull_request") {
@@ -164,6 +168,6 @@ test("GitHub approvals retain bounded parent context without turning it into rev
     assert.equal(parent.url, "https://github.com/acme/api/pull/1");
     assert.equal((event.detail.review as Record<string, unknown>).id, 7);
     assert.equal(event.detail.truncated, true);
-    assert.equal(wire.truncated, true);
+    assert.equal(Object.hasOwn(wire, "truncated"), false);
   }
 });
