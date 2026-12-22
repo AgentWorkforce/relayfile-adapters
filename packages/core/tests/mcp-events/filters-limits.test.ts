@@ -57,6 +57,17 @@ test("field limits count UTF-8, JSON overhead and flat scalar/list types without
   for (const value of [{ nested: true }, [["nested"]], [1], undefined, NaN, Infinity, 1n]) assert.ok(exceededMcpEventFieldLimit({ value }));
 });
 
+test("multiple field violations preserve Control's public size-limit priority", () => {
+  for (const fields of [
+    { list: Array(65).fill("x"), scalar: "x".repeat(1025) },
+    { scalar: "x".repeat(1025), list: Array(65).fill("x") },
+  ]) assert.equal(exceededMcpEventFieldLimit(fields), "fields: 1024 bytes per string");
+  for (const fields of [
+    { item: ["x".repeat(257)], list: Array(65).fill("x") },
+    { list: Array(65).fill("x"), item: ["x".repeat(257)] },
+  ]) assert.equal(exceededMcpEventFieldLimit(fields), "fields: 64 items per list");
+});
+
 test("detail limits use serialized JSON bytes and reject non-serializable data", () => {
   assert.equal(exceededMcpEventDetailLimit(undefined), null);
   assert.equal(exceededMcpEventDetailLimit({ text: "x".repeat(65525) }), null);

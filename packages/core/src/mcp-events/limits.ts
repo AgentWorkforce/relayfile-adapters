@@ -23,11 +23,14 @@ export function exceededMcpEventFieldLimit(fields: Readonly<Record<string, unkno
     if (typeof value === "string") {
       if (bytes(value) > EVENT_LIMITS.stringBytes) return `fields: ${EVENT_LIMITS.stringBytes} bytes per string`;
     } else if (Array.isArray(value)) {
-      if (value.length > EVENT_LIMITS.listItems) return `fields: ${EVENT_LIMITS.listItems} items per list`;
       if (value.some(item => typeof item !== "string")) return "fields: lists must contain only strings";
-      if (value.some(item => bytes(item) > EVENT_LIMITS.listItemBytes)) return `fields: ${EVENT_LIMITS.listItemBytes} bytes per list item`;
     } else return "fields: values must be scalars or flat string lists";
   }
+  // Keep Control's public 413 priority independent of field insertion order:
+  // scalar strings, list counts, list items, then the serialized envelope.
+  const lists = values.filter((value): value is string[] => Array.isArray(value));
+  if (lists.some(value => value.length > EVENT_LIMITS.listItems)) return `fields: ${EVENT_LIMITS.listItems} items per list`;
+  if (lists.some(value => value.some(item => bytes(item) > EVENT_LIMITS.listItemBytes))) return `fields: ${EVENT_LIMITS.listItemBytes} bytes per list item`;
   try {
     return bytes(JSON.stringify(fields)) > EVENT_LIMITS.fieldsBytes ? `fields: ${EVENT_LIMITS.fieldsBytes} bytes` : null;
   } catch { return "fields: must be JSON serializable"; }

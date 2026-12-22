@@ -231,6 +231,11 @@ The fields/detail byte limits measure serialized JSON. Matching fields are
 refused when oversized, never cut: cutting them could change matching.
 `exceededMcpEventFieldLimit` and `exceededMcpEventDetailLimit` return a reason or
 null. `MCP_EVENT_SUMMARY_MAX_CHARS` is 200, separate from the byte limits.
+For valid field shapes, size failures are checked in this order: key count,
+scalar strings, list counts, list items, serialized fields. This preserves the
+host's public limit reason when several bounds fail. Hosts must retain envelope
+schema validation before this helper so invalid types remain validation errors
+(400), rather than size errors (413).
 Notion's selected record fits the entire detail budget, including metadata and
 JSON escaping, and marks any shortened record as truncated. Relative to Cloud
 #7195 at reviewed head `09ff8d0d`, comparison tests explicitly permit the existing
