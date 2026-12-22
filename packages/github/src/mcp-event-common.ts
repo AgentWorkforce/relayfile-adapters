@@ -14,6 +14,8 @@ import {
 /** A GitHub webhook after Cloud's normalization (lib/integrations/github-relayfile.ts normalizeWebhook). */
 export type GitHubWebhookInput = {
   workspaceId: string;
+  /** Caller-supplied event time; for deletions, supply the webhook arrival time. */
+  timestamp?: string | null;
   /** `<x-github-event>.<action>`, e.g. pull_request.opened; just the event when it has no action, e.g. push. */
   eventType: string;
   payload: Record<string, unknown>;

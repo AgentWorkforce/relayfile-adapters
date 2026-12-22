@@ -225,11 +225,11 @@ export async function githubIssueEventFrom(
   return boundedGitHubEvent({
     summaryTruncated,
     sourceId: await sourceIdOf(input),
-    occurredAt: timestamp(
-      comment?.updated_at,
-      comment?.created_at,
-      issue.updated_at,
-    ),
+    // Deletion does not re-stamp the issue or comment. The host owns arrival
+    // time when the caller has not supplied one; old record dates are not it.
+    occurredAt: action === "deleted"
+      ? timestamp(input.timestamp)
+      : timestamp(comment?.updated_at, comment?.created_at, issue.updated_at),
     data: {
       repo,
       issueNumber,
@@ -293,7 +293,7 @@ export const GITHUB_ISSUE_NEXT_STEPS =
 
 export const githubIssueMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 3,
+  revision: 4,
   nextSteps: GITHUB_ISSUE_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_ISSUE_KINDS],
   filters: [

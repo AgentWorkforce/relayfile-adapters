@@ -4,6 +4,12 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Fixed
+
+- `@relayfile/adapter-github` dates deleted issues and comments by a valid caller arrival timestamp, or leaves occurrence time unknown for the receiving host, preserving source identity and original provider dates in detail.
+- `@relayfile/adapter-core` refreshes the GitHub MCP event catalogue revisions for corrected deletion timing.
+- `@relayfile/mcp-events` refreshes its GitHub declaration snapshot for corrected deletion timing.
+
 ## [adapters-r196] - 2026-12-22
 
 ### Published packages

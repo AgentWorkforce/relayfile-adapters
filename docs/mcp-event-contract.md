@@ -172,6 +172,14 @@ for Workers. Provider tests cover golden payloads, matching and stable IDs.
 
 Edited or dismissed GitHub reviews use an explicit upstream `timestamp` or a review `updated_at`; when neither exists their occurrence time is unknown, rather than backdating the edit to the original review submission.
 
+Deleted GitHub issues, conversation comments and review comments use valid
+`input.timestamp` as the deletion's arrival time. Without a valid caller time,
+`occurredAt` is `null`; the receiving host assigns its own arrival time for storage
+and recent-event reads. These routes never fall back to an old record's edit or
+creation date. Original provider timestamps remain in detail, and source IDs and
+matching fields stay unchanged. This uses the existing `Date | null` contract;
+branch deletions already leave occurrence time to the host.
+
 Notion detail keeps a selected page snapshot: content is capped at 64 KiB,
 large arbitrary properties are omitted, and `record.truncated` signals an
 incomplete snapshot. Notion summaries cap at 200 Unicode code points, matching

@@ -239,6 +239,7 @@ export function matchesGitHubPullRequestFilter(
 /** A GitHub webhook after Cloud's normalization (lib/integrations/github-relayfile.ts normalizeWebhook). */
 export type GitHubWebhookInput = {
   workspaceId: string;
+  /** Caller-supplied event time; for deletions, supply the webhook arrival time. */
   timestamp?: string | null;
   /** `<x-github-event>.<action>`, e.g. pull_request.opened. */
   eventType: string;
@@ -384,11 +385,15 @@ export async function githubPullRequestEventFrom(
     : `github:${(await eventHash(canonicalJson([input.eventType, payload]))).slice(0, 40)}`;
   const head = record(pullRequest?.head);
   const base = record(pullRequest?.base);
+  const deletedComment = rawAction === "deleted" &&
+    (kind === "issue_comment" || kind === "pull_request_review_comment");
   return boundedGitHubEvent({
     summaryTruncated,
     sourceId,
-    occurredAt:
-      kind === "pull_request_review" &&
+    // A comment's update/create dates do not describe its deletion.
+    occurredAt: deletedComment
+      ? timestamp(input.timestamp)
+      : kind === "pull_request_review" &&
       (rawAction === "edited" || rawAction === "dismissed")
         ? timestamp(input.timestamp, review?.updated_at)
         : timestamp(
@@ -480,7 +485,7 @@ export const GITHUB_PULL_REQUEST_NEXT_STEPS =
 
 export const githubPullRequestMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 3,
+  revision: 4,
   nextSteps: GITHUB_PULL_REQUEST_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_PULL_REQUEST_KINDS],
   filters: [
