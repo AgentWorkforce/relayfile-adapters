@@ -46,6 +46,11 @@
       "types": "./dist/webhook-identity.d.ts",
       "import": "./dist/webhook-identity.js",
       "default": "./dist/webhook-identity.js"
+    },
+    "./mcp-events": {
+      "types": "./dist/mcp-events.d.ts",
+      "import": "./dist/mcp-events.js",
+      "default": "./dist/mcp-events.js"
     }
   },
   "files": [
