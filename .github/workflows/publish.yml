@@ -92,7 +92,10 @@ jobs:
             esac
             cd "packages/$pkg"
             if [ "$INPUT_VERSION" != "none" ]; then
-              npm version "$INPUT_VERSION" --no-git-tag-version --allow-same-version
+              # Without --no-workspaces-update npm also installs the previously
+              # published core inside every package whose range the bump left
+              # behind, and the release build then compiles against that copy.
+              npm version "$INPUT_VERSION" --no-git-tag-version --allow-same-version --no-workspaces-update
             fi
             cd ../..
           done < <(printf '%s\n' "$RESOLVED_PACKAGES" | tr ' ,' '\n' | sed '/^$/d')
@@ -103,6 +106,10 @@ jobs:
       - name: Reconcile release lockfile
         if: steps.resolve.outputs.packages != ''
         run: npm install --package-lock-only --ignore-scripts
+
+      - name: Check packages build against this repository
+        if: steps.resolve.outputs.packages != ''
+        run: node scripts/check-workspace-links.mjs
 
       - name: Prepare release notes and validate changelog
         id: changelog
