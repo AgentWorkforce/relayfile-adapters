@@ -9,7 +9,8 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
+import { firstReleaseHoldReason } from './resolve-publish-targets.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..');
@@ -41,6 +42,11 @@ for (const dir of dirs) {
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
   if (pkg.private) {
     skipped.push({ dir, name: pkg.name, reason: 'private' });
+    continue;
+  }
+  const hold = firstReleaseHoldReason(basename(dir));
+  if (hold) {
+    skipped.push({ dir, name: pkg.name, reason: `held: ${hold}` });
     continue;
   }
   const exists = await versionExistsOnNpm(pkg.name, pkg.version);
