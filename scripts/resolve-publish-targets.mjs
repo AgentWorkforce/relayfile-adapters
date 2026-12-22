@@ -20,10 +20,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..');
 const pkgsDir = join(repoRoot, 'packages');
 
-// Remove a first-release hold only in the PR carrying owner publish approval.
-const FIRST_RELEASE_HOLDS = new Map([
-  ['mcp-events', 'awaiting owner approval and npm trusted-publisher setup for its first release'],
-]);
+// New packages that must not be released yet: [package dir, reason]. Remove a
+// hold only in the PR carrying owner publish approval.
+const FIRST_RELEASE_HOLDS = new Map([]);
+// Tests hold a package through this. It can only add holds, never lift one.
+for (const dir of (process.env.RESOLVE_PUBLISH_TARGETS_EXTRA_HOLDS ?? '').split(/[\s,]+/).filter(Boolean)) {
+  if (!FIRST_RELEASE_HOLDS.has(dir)) FIRST_RELEASE_HOLDS.set(dir, 'awaiting owner approval for its first release');
+}
 
 const GROUPS = {
   storage: ['azure-blob', 'box', 'dropbox', 'gcs', 'google-drive', 'onedrive', 's3', 'sharepoint'],
