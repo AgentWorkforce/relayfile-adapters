@@ -1,6 +1,6 @@
 {
   "name": "@relayfile/adapter-slack",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Slack adapter scaffolding for Relayfile",
   "type": "module",
   "sideEffects": false,
@@ -72,7 +72,7 @@
     "directory": "packages/slack"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.12.1"
+    "@relayfile/adapter-core": "^0.13.0"
   },
   "peerDependencies": {
     "@relayfile/sdk": ">=0.6.0 <1"

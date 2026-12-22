@@ -4,6 +4,65 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+## [adapters-r198] - 2026-12-22
+
+### Published packages
+
+- `@relayfile/adapter-core@0.13.0`
+- `@relayfile/adapter-airtable@0.7.0`
+- `@relayfile/adapter-asana@0.7.0`
+- `@relayfile/azure-blob@0.6.0`
+- `@relayfile/adapter-bitbucket@0.9.0`
+- `@relayfile/box@0.6.0`
+- `@relayfile/adapter-calendly@0.7.0`
+- `@relayfile/adapter-clickup@0.7.0`
+- `@relayfile/adapter-cloudflare@0.5.0`
+- `@relayfile/adapter-confluence@0.6.0`
+- `@relayfile/adapter-daytona@0.5.0`
+- `@relayfile/adapter-docker-hub@0.5.0`
+- `@relayfile/adapter-dropbox@0.6.0`
+- `@relayfile/adapter-fathom@0.5.0`
+- `@relayfile/adapter-gcp@0.5.0`
+- `@relayfile/gcs@0.6.0`
+- `@relayfile/adapter-github@0.10.0`
+- `@relayfile/adapter-gitlab@0.9.0`
+- `@relayfile/gmail@0.6.0`
+- `@relayfile/adapter-google-calendar@0.6.0`
+- `@relayfile/google-drive@0.6.0`
+- `@relayfile/adapter-granola@0.5.0`
+- `@relayfile/adapter-hubspot@0.7.0`
+- `@relayfile/adapter-intercom@0.7.0`
+- `@relayfile/adapter-jira@0.8.0`
+- `@relayfile/adapter-linear@0.8.0`
+- `@relayfile/adapter-mailgun@0.7.0`
+- `@relayfile/adapter-notion@0.9.0`
+- `@relayfile/adapter-slack@0.9.0`
+- `@relayfile/mcp-events@0.4.0`
+- `@relayfile/adapter-mixpanel@0.7.0`
+- `@relayfile/adapter-neon@0.5.0`
+- `@relayfile/onedrive@0.6.0`
+- `@relayfile/adapter-pipedrive@0.7.0`
+- `@relayfile/postgres@0.6.0`
+- `@relayfile/adapter-posthog@0.4.0`
+- `@relayfile/adapter-ramp@0.8.0`
+- `@relayfile/adapter-recall@0.5.0`
+- `@relayfile/adapter-reddit@0.5.0`
+- `@relayfile/redis@0.6.0`
+- `@relayfile/relay-helpers@0.7.0`
+- `@relayfile/s3@0.6.0`
+- `@relayfile/adapter-salesforce@0.7.0`
+- `@relayfile/adapter-segment@0.7.0`
+- `@relayfile/adapter-sendgrid@0.7.0`
+- `@relayfile/sharepoint@0.6.0`
+- `@relayfile/adapter-shopify@0.7.0`
+- `@relayfile/adapter-shortcut@0.5.0`
+- `@relayfile/adapter-stripe@0.7.0`
+- `@relayfile/adapter-teams@0.7.0`
+- `@relayfile/adapter-telegram@0.4.0`
+- `@relayfile/webhook-server@0.7.0`
+- `@relayfile/adapter-x@0.6.0`
+- `@relayfile/adapter-zendesk@0.9.0`
+
 ### Added
 
 - `@relayfile/mcp-events` declares `github.workflow_run` for completed Actions run attempts, with exact SHA/repository selectors, separate delivery and work identities, bounded metadata reads and explicit timestamp provenance.
@@ -14,6 +73,66 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 - `@relayfile/adapter-github` dates deleted issues and comments by a valid caller arrival timestamp, or leaves occurrence time unknown for the receiving host, preserving source identity and original provider dates in detail.
 - `@relayfile/adapter-core` refreshes the GitHub MCP event catalogue revisions for corrected deletion timing.
 - `@relayfile/mcp-events` refreshes its GitHub declaration snapshot for corrected deletion timing.
+- `@relayfile/adapter-asana` qualify .adapter.md operation rows by declared operations (#307)
+- `@relayfile/adapter-asana` declare per-resource writeback operations (#300)
+- `@relayfile/adapter-asana` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-asana` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/azure-blob` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/azure-blob` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/box` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/box` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-clickup` qualify .adapter.md operation rows by declared operations (#307)
+- `@relayfile/adapter-clickup` declare create-only operations for nested writeback resources (#299)
+- `@relayfile/adapter-clickup` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-clickup` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-confluence` declare per-resource writeback operations (#301)
+- `@relayfile/adapter-confluence` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-confluence` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-daytona` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-dropbox` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-dropbox` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-gcp` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/gcs` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/gcs` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/gmail` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/gmail` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-google-calendar` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-google-calendar` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/google-drive` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/google-drive` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-granola` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-granola` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-hubspot` declare per-resource writeback operations (#306)
+- `@relayfile/adapter-hubspot` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-hubspot` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-intercom` declare per-resource writeback operations (#308)
+- `@relayfile/adapter-intercom` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-intercom` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/onedrive` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/onedrive` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-pipedrive` declare per-resource writeback operations (#311)
+- `@relayfile/adapter-pipedrive` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-pipedrive` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/postgres` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/postgres` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-recall` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/redis` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/redis` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/s3` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/s3` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-salesforce` declare per-resource writeback operations (#312)
+- `@relayfile/adapter-salesforce` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-salesforce` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/sharepoint` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/sharepoint` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-shortcut` qualify .adapter.md operation rows by declared operations (#307)
+- `@relayfile/adapter-shortcut` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-shortcut` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-teams` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-teams` advertise /discovery prefix for schema and example paths (#288)
+- `@relayfile/adapter-telegram` make writeback discovery regeneration produce no diff (#319)
+- `@relayfile/adapter-telegram` only advertise declared operations in .adapter.md (#292)
+- `@relayfile/adapter-telegram` advertise /discovery prefix for schema and example paths (#288)
 
 ## [adapters-r196] - 2026-12-22
 

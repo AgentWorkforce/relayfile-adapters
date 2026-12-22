@@ -1,47 +1,272 @@
 {
   "@relayfile/adapter-core": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.12.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.13.0",
     "prerelease": false
   },
   "@relayfile/adapter-zendesk": {
-    "source": "462b7864ff6aa2fd31ca9dbdedd52ef7098f6383",
-    "stableVersion": "0.8.0",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.9.0",
     "prerelease": false
   },
   "@relayfile/adapter-github": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.9.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.10.0",
     "prerelease": false
   },
   "@relayfile/adapter-notion": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.8.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.9.0",
     "prerelease": false
   },
   "@relayfile/adapter-slack": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.8.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.9.0",
     "prerelease": false
   },
   "@relayfile/mcp-events": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.3.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.4.0",
     "prerelease": false
   },
   "@relayfile/adapter-gitlab": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.8.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.9.0",
     "prerelease": false
   },
   "@relayfile/adapter-jira": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.7.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.8.0",
     "prerelease": false
   },
   "@relayfile/adapter-linear": {
-    "source": "a84ac30ee9cfb34810fe581e0a458dbd2ea1b836",
-    "stableVersion": "0.7.1",
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.8.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-airtable": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-asana": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/azure-blob": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-bitbucket": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.9.0",
+    "prerelease": false
+  },
+  "@relayfile/box": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-calendly": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-clickup": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-cloudflare": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-confluence": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-daytona": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-docker-hub": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-dropbox": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-fathom": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-gcp": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/gcs": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/gmail": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-google-calendar": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/google-drive": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-granola": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-hubspot": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-intercom": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-mailgun": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-mixpanel": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-neon": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/onedrive": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-pipedrive": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/postgres": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-posthog": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.4.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-ramp": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.8.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-recall": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-reddit": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/redis": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/relay-helpers": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/s3": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-salesforce": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-segment": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-sendgrid": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/sharepoint": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-shopify": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-shortcut": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.5.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-stripe": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-teams": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-telegram": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.4.0",
+    "prerelease": false
+  },
+  "@relayfile/webhook-server": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-x": {
+    "source": "71e0d587b520c67faf60781b7650cd32d4c42bfe",
+    "stableVersion": "0.6.0",
     "prerelease": false
   }
 }

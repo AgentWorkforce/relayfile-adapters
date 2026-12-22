@@ -1,6 +1,6 @@
 {
   "name": "@relayfile/adapter-github",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "GitHub adapter scaffold for Relayfile",
   "type": "module",
   "sideEffects": false,
@@ -69,7 +69,7 @@
     "@relayfile/sdk": ">=0.6.0 <1"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.12.1"
+    "@relayfile/adapter-core": "^0.13.0"
   },
   "devDependencies": {
     "@relayfile/sdk": "^0.6.0",

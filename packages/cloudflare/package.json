@@ -1,6 +1,6 @@
 {
   "name": "@relayfile/adapter-cloudflare",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Cloudflare adapter package for Relayfile",
   "type": "module",
   "sideEffects": false,
@@ -65,7 +65,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.12.1"
+    "@relayfile/adapter-core": "^0.13.0"
   },
   "peerDependencies": {
     "@relayfile/sdk": ">=0.6.0 <1"

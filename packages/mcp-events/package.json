@@ -1,6 +1,6 @@
 {
   "name": "@relayfile/mcp-events",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Executable provider MCP event registry for Relayfile consumers",
   "type": "module",
   "sideEffects": false,
@@ -39,13 +39,13 @@
     "directory": "packages/mcp-events"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "0.12.1",
-    "@relayfile/adapter-github": "0.9.1",
-    "@relayfile/adapter-gitlab": "0.8.1",
-    "@relayfile/adapter-jira": "0.7.1",
-    "@relayfile/adapter-linear": "0.7.1",
-    "@relayfile/adapter-notion": "0.8.1",
-    "@relayfile/adapter-slack": "0.8.1"
+    "@relayfile/adapter-core": "0.13.0",
+    "@relayfile/adapter-github": "0.10.0",
+    "@relayfile/adapter-gitlab": "0.9.0",
+    "@relayfile/adapter-jira": "0.8.0",
+    "@relayfile/adapter-linear": "0.8.0",
+    "@relayfile/adapter-notion": "0.9.0",
+    "@relayfile/adapter-slack": "0.9.0"
   },
   "devDependencies": {
     "@types/node": "^24.6.0",
