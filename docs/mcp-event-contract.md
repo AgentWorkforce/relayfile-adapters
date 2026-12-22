@@ -261,8 +261,10 @@ the root key when false; never send false or place the marker in `fields`.
 Any later host summary cut also sets that root marker. `detail.truncated` (or
 Notion's `detail.record.truncated`) is independent: leave it inside detail,
 and never OR a detail-only cut into the root marker.
-`projectFields` validates all remaining field bounds and raises RangeError on a
-quota violation; hosts classify shape and size refusals as permanent 400/413
+`projectFields` refuses an own `truncated` input key with TypeError before
+projection or quota checks, even if a filter references that key. The reserved
+marker is envelope metadata, never a provider field or evidence from detail.
+It validates all remaining field bounds and raises RangeError on a quota violation; hosts classify shape and size refusals as permanent 400/413
 and log the event name and sourceId. Only an unknown-event 409 is retryable.
 
 The list limit is 128, preserving 64-, 65- and 100-label issues intact; a

@@ -22,6 +22,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Fixed
 
+- `@relayfile/adapter-core` refuses the reserved `truncated` provider field before MCP envelope projection, keeping the root marker outside matching fields and quotas.
 - `@relayfile/adapter-jira` reports edits to already-completed issues as updates when their changelog contains no status or resolution transition.
 - `@relayfile/adapter-core` raises MCP lists to 128 items and projects over-length non-matching display strings out of fields while retaining full detail and matching values.
 - `@relayfile/adapter-core` bounds selected detail-prefix probes before materializing code points for large inputs.
