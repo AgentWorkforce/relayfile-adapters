@@ -169,7 +169,7 @@ export const gitlabMergeRequestMcpEvent = defineMcpEvent({
       input.deliveryId?.trim() ||
       canonicalEventJson([input.eventType, input.payload]);
     return {
-      sourceId: `gitlab:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, key]))).slice(0, 40)}`,
+      sourceId: `gitlab:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, input.eventType, project.toLowerCase(), mergeRequest, key]))).slice(0, 40)}`,
       occurredAt: date(attrs.updated_at ?? attrs.created_at),
       match: data,
       data,

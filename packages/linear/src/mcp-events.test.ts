@@ -100,6 +100,22 @@ for (const [index, event] of mcpEvents.entries()) {
     const first = await event.normalize(input);
     assert.ok(first);
     assert.equal((await event.normalize(input))?.sourceId, first.sourceId);
+    const otherPayload = {
+      ...input.payload,
+      data: {
+        ...(input.payload.data as Record<string, unknown>),
+        id: "other-record",
+      },
+    };
+    const batchFirst = await event.normalize({ ...input, deliveryId: "batch" });
+    const batchOther = await event.normalize({
+      ...input,
+      deliveryId: "batch",
+      payload: otherPayload,
+    });
+    assert.ok(batchFirst);
+    assert.ok(batchOther);
+    assert.notEqual(batchFirst.sourceId, batchOther.sourceId);
     assert.notEqual(
       (await event.normalize({ ...input, connectionId: "other" }))?.sourceId,
       first.sourceId,

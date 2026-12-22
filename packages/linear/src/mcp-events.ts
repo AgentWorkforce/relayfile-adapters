@@ -158,7 +158,7 @@ function declaration(kind: "issue" | "comment") {
           input.payload.webhookTimestamp,
         ]);
       return {
-        sourceId: `linear:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, key]))).slice(0, 40)}`,
+        sourceId: `linear:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, input.eventType, entityId, key]))).slice(0, 40)}`,
         occurredAt: date(
           entity.updatedAt ??
             entity.createdAt ??

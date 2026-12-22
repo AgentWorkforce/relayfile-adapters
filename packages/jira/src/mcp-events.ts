@@ -162,7 +162,7 @@ function declaration(kind: "issue" | "comment") {
           input.payload.timestamp,
         ]);
       return {
-        sourceId: `jira:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, key]))).slice(0, 40)}`,
+        sourceId: `jira:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, input.eventType, entityId, key]))).slice(0, 40)}`,
         occurredAt: date(
           entity.updated ?? fields.updated ?? input.payload.timestamp,
         ),
