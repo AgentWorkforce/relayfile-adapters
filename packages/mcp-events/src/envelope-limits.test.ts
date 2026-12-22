@@ -146,3 +146,24 @@ test("GitHub review and comment selected reads keep IDs/links with one bounded b
     assert.ok(String(event.detail.text).length < body.length);
   }
 });
+
+test("GitHub approvals retain bounded parent context without turning it into review text", async () => {
+  const parentBody = "文".repeat(22500);
+  for (const reviewBody of [null, "", "Looks good"]) {
+    const { event, wire } = await envelope("github.pull_request", { repo: "acme/api" }, input("pull_request_review.submitted", {
+      repository: { full_name: "acme/api" }, action: "submitted",
+      pull_request: { number: 1, body: parentBody, html_url: "https://github.com/acme/api/pull/1" },
+      review: { id: 7, state: "approved", body: reviewBody, html_url: "https://github.com/acme/api/review/7" },
+    }));
+    assert.equal(event.detail.text, reviewBody);
+    const parent = event.detail.pullRequest as Record<string, unknown>;
+    const retained = String(parent.body);
+    assert.ok(retained.length > 0 && retained.length < parentBody.length);
+    assert.ok(parentBody.startsWith(retained));
+    assert.equal(parent.number, 1);
+    assert.equal(parent.url, "https://github.com/acme/api/pull/1");
+    assert.equal((event.detail.review as Record<string, unknown>).id, 7);
+    assert.equal(event.detail.truncated, true);
+    assert.equal(wire.truncated, true);
+  }
+});

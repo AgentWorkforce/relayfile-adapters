@@ -388,9 +388,11 @@ Jira action correction described above.
 
 GitHub and Slack use the same `boundedMcpEventDetail` helper as the other
 providers. GitHub retains its full structured read when it fits. Its selected
-snapshot keeps all identity, link and matching metadata; repeated `body` and
-`message` properties under pull request/issue/review/comment/head-commit objects
-are omitted, and one code-point-safe `text` contains the bounded primary body.
+snapshot keeps all identity, link and matching metadata. Repeated bodies are
+deduplicated into bounded primary `text`. Distinct parent description text uses
+the remaining budget under its original `pullRequest.body` or `issue.body` key;
+it never becomes a review/comment message. A null or empty primary stays so,
+including an approval with no message.
 Slack preserves every metadata key and bounds only `text`. Whitespace-only Slack
 messages remain events and receive the summary `New Slack message`.
 

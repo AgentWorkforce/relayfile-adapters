@@ -1,5 +1,6 @@
 import {
   boundedMcpEventDetail,
+  EVENT_LIMITS,
   eventHash,
   canonicalEventJson,
   shortSummaryWithTruncation,
@@ -156,7 +157,7 @@ export async function sourceIdOf(input: GitHubWebhookInput): Promise<string> {
     : `github:${(await eventHash(canonicalEventJson([input.eventType, input.payload]))).slice(0, 40)}`;
 }
 
-/** Bound one full GitHub detail record, retaining identity and link metadata. */
+/** Bound a full GitHub read, prioritizing the primary message before parent context. */
 export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }>(
   event: T,
 ): Omit<T, "detail"> & { detail: Record<string, unknown>; detailTruncated: boolean } {
@@ -164,14 +165,46 @@ export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }
   for (const key of ["pullRequest", "issue", "review", "comment", "headCommit"]) {
     const value = record(selected[key]);
     if (value) {
-      // The selected read has one body (text), with every id/url/selector kept.
-      const { body: ignoredBody, message: ignoredMessage, ...metadata } = value;
-      selected[key] = metadata;
+      const { body, message, ...metadata } = value;
+      // Preserve absence/empty-message evidence without repeating large bodies.
+      selected[key] = { ...metadata,
+        ...(body === null || body === "" ? { body } : {}),
+        ...(message === null || message === "" ? { message } : {}),
+      };
     }
   }
-  const text = typeof event.detail.text === "string" ? event.detail.text : null;
-  const detail = boundedMcpEventDetail(text, (text, truncated) => truncated
-    ? { ...selected, text, truncated: true }
-    : event.detail);
+  const primary = typeof event.detail.text === "string" ? event.detail.text : null;
+  let parentKey: string | undefined;
+  let parentBodyKey = "body";
+  let parentText: string | null = null;
+  for (const key of ["pullRequest", "issue", "headCommit"]) {
+    const bodyKey = key === "headCommit" ? "message" : "body";
+    const value = record(event.detail[key])?.[bodyKey];
+    if (typeof value === "string" && value.length > 0 && value !== primary) {
+      parentKey = key;
+      parentBodyKey = bodyKey;
+      parentText = value;
+      break;
+    }
+  }
+  // Only a byte-budget-sized prefix can fit. Avoid concatenating huge raw bodies.
+  const primaryLength = primary?.length ?? 0;
+  const candidate = primary !== null || parentText !== null
+    ? (primary ?? "").slice(0, EVENT_LIMITS.detailBytes)
+      + (parentText?.slice(0, Math.max(0, EVENT_LIMITS.detailBytes - primaryLength)) ?? "")
+    : null;
+  const detail = boundedMcpEventDetail(candidate, (boundedText, truncated) => {
+    if (!truncated) return event.detail;
+    const value = boundedText ?? "";
+    return {
+      ...selected,
+      text: primary === null ? null : value.slice(0, primaryLength),
+      ...(parentKey ? { [parentKey]: {
+        ...record(selected[parentKey]),
+        [parentBodyKey]: value.slice(primaryLength),
+      } } : {}),
+      truncated: true,
+    };
+  });
   return { ...event, detail, detailTruncated: detail.truncated === true };
 }
