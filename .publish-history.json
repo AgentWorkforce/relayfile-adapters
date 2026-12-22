@@ -1,12 +1,32 @@
 {
   "@relayfile/adapter-core": {
-    "source": "462b7864ff6aa2fd31ca9dbdedd52ef7098f6383",
-    "stableVersion": "0.10.0",
+    "source": "bb9c093cdc9f35074907e4e935f2f967ee82fd96",
+    "stableVersion": "0.11.0",
     "prerelease": false
   },
   "@relayfile/adapter-zendesk": {
     "source": "462b7864ff6aa2fd31ca9dbdedd52ef7098f6383",
     "stableVersion": "0.8.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-github": {
+    "source": "bb9c093cdc9f35074907e4e935f2f967ee82fd96",
+    "stableVersion": "0.8.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-notion": {
+    "source": "bb9c093cdc9f35074907e4e935f2f967ee82fd96",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/adapter-slack": {
+    "source": "bb9c093cdc9f35074907e4e935f2f967ee82fd96",
+    "stableVersion": "0.7.0",
+    "prerelease": false
+  },
+  "@relayfile/mcp-events": {
+    "source": "bb9c093cdc9f35074907e4e935f2f967ee82fd96",
+    "stableVersion": "0.2.0",
     "prerelease": false
   }
 }

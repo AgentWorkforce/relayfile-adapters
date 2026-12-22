@@ -1,6 +1,6 @@
 {
   "name": "@relayfile/adapter-notion",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Notion adapter for relayfile — maps Notion databases, pages, blocks, and comments to relayfile VFS paths",
   "type": "module",
   "sideEffects": false,
@@ -46,7 +46,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.10.0"
+    "@relayfile/adapter-core": "^0.11.0"
   },
   "peerDependencies": {
     "@relayfile/sdk": ">=0.6.0 <1"
