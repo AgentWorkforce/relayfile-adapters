@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { notionPageUpdatedMcpEvent as event, notionId } from "./mcp-events.js";
+import {
+  NOTION_PAGE_CONTENT_MAX_BYTES,
+  notionPageUpdatedMcpEvent as event,
+  notionId,
+} from "./mcp-events.js";
 const pageId = "0123456789abcdef0123456789abcdef";
 const databaseId = "1123456789abcdef0123456789abcdef";
 const record = {
@@ -41,7 +45,10 @@ test("Notion golden payload, schemas and fetched-page detail match Cloud", async
       event.payload(occurrence, "events-agent"),
     ),
   );
-  assert.deepEqual(event.detail(occurrence).record, record);
+  const snapshot = event.detail(occurrence).record as Record<string, unknown>;
+  assert.equal(snapshot.id, pageId);
+  assert.equal(snapshot.content, record.content);
+  assert.equal(snapshot.truncated, false);
   assert.equal(event.detail(occurrence).sourceTimestamped, true);
   assert.equal(
     occurrence.occurredAt?.toISOString(),
@@ -137,7 +144,7 @@ test("Notion title summary preserves emoji boundaries and distinguishes created 
     new TextDecoder().decode(new TextEncoder().encode(summary)),
     summary,
   );
-  assert.ok(summary.length <= 200);
+  assert.ok(Array.from(summary).length <= 200);
   const created = await event.normalize({
     ...input,
     eventType: "page.created",
@@ -174,4 +181,86 @@ test("Whitespace-only Notion titles use the untitled fallback", async () => {
   });
   assert.ok(occurrence);
   assert.equal(event.summarize(occurrence), "Updated: Untitled");
+});
+
+test("Notion database-view URLs select the page query and reject invalid page queries", () => {
+  assert.equal(
+    notionId(
+      `https://www.notion.so/acme/${databaseId}?v=view&p=${pageId}`,
+      true,
+    ),
+    pageId,
+  );
+  assert.equal(
+    notionId(`https://www.notion.so/acme/${databaseId}?p=invalid`, true),
+    null,
+  );
+});
+test("Notion bounded snapshots omit arbitrary properties and preserve valid text", async () => {
+  const occurrence = await event.normalize({
+    ...input,
+    payload: {
+      ...record,
+      title: "😀".repeat(2100),
+      content: "x".repeat(70000),
+      properties: { private: { data: "unbounded" } },
+      parent: {
+        type: "database_id",
+        database_id: databaseId,
+        extra: "omitted",
+      },
+    },
+  });
+  assert.ok(occurrence);
+  const snapshot = event.detail(occurrence).record as Record<string, unknown>;
+  assert.equal(
+    new TextEncoder().encode(String(snapshot.content)).byteLength,
+    NOTION_PAGE_CONTENT_MAX_BYTES,
+  );
+  assert.equal(snapshot.truncated, true);
+  assert.equal(snapshot.properties, undefined);
+  assert.ok(Array.from(String(snapshot.title)).length <= 2000);
+  assert.equal((snapshot.parent as Record<string, unknown>).extra, undefined);
+  assert.equal(Array.from(event.summarize(occurrence)).length, 200);
+  assert.equal(
+    event.payload(occurrence, "inbox").summary,
+    event.summarize(occurrence),
+  );
+  const repaired = await event.normalize({
+    ...input,
+    payload: { ...record, content: "cut \ud83d\u0000" },
+  });
+  assert.ok(repaired);
+  const text = String(
+    (event.detail(repaired).record as Record<string, unknown>).content,
+  );
+  assert.equal(new TextDecoder().decode(new TextEncoder().encode(text)), text);
+  assert.equal(text.includes("\u0000"), false);
+});
+test("Notion native occurrence time stabilizes identity across fetched revisions", async () => {
+  const first = await event.normalize({
+    ...input,
+    timestamp: "2026-11-01T00:00:00Z",
+  });
+  assert.ok(first);
+  const retry = await event.normalize({
+    ...input,
+    timestamp: "2026-11-01T00:00:00Z",
+    payload: { ...record, last_edited_time: "2026-12-02T00:00:00Z" },
+  });
+  assert.ok(retry);
+  assert.equal(first.sourceId, retry.sourceId);
+  assert.notEqual(
+    (await event.normalize({ ...input, timestamp: "2026-11-02T00:00:00Z" }))
+      ?.sourceId,
+    first.sourceId,
+  );
+  assert.equal(
+    await event.normalize({ ...input, eventType: "page.locked" }),
+    null,
+  );
+  assert.equal(
+    await event.normalize({ ...input, eventType: "page.unlocked" }),
+    null,
+  );
 });

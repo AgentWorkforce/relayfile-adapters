@@ -46,8 +46,9 @@ and the [MCP Events draft](https://github.com/modelcontextprotocol/ext-events/bl
 
 Import declarations from `@relayfile/adapter-<provider>/mcp-events`. Each package
 also re-exports its declarations from its root. A declaration's parser
-canonicalizes subscription arguments; store those parsed arguments and reuse
-its matcher for both live delivery and replay.
+canonicalizes subscription arguments. For Slack channel names, first run the
+resolution step below; store its result. Reuse stored arguments with the matcher
+for both live delivery and replay.
 
 | Event | Subscription filters | Input payload |
 | --- | --- | --- |
@@ -55,7 +56,7 @@ its matcher for both live delivery and replay.
 | `github.issue` | required `repo`; optional `issueNumber`, `actions`, `labels` (any label) | Plain issue or issue-comment webhook. PR comments belong only to `github.pull_request`; a removed label still matches. |
 | `github.branch` | required `repo`; optional exact `branch` or `branchPrefix`, `actions` | Branch `push` events with `created`/`updated`/`deleted`; tags are ignored. Default is created only; `updated` opts into pushes to existing branches. Wake data includes `previousSha`. |
 | `slack.message.created` | required `channel`; optional `mention: true`, `connectionId` | Adapter-normalized message record and top-level `eventType` of `message.created`, `app.mention` or native `app_mention`. |
-| `notion.page.updated` | `page` (UUID or Notion URL) or `database` (UUID) required; optional `connectionId`; page + database means AND | Fetched page record with upstream `eventType`; pass `timestamp` when edit time is absent. Created, edited, moved, restored and lock/unlock notifications are supported; deletions are ignored. |
+| `notion.page.updated` | `page` (UUID or Notion URL) or `database` (UUID) required; optional `connectionId`; page + database means AND | Fetched page record with upstream `eventType`; pass `timestamp` when edit time is absent. Created, edited, moved and restored notifications are supported; deletions and lock/unlock notices are ignored. |
 
 GitHub repo matching is case-insensitive; branch
 names preserve Git's case sensitivity. Connection filters narrow a subscription,
@@ -91,3 +92,36 @@ executable exports, compiles both schemas and bundles every declaring package
 for Workers. Provider tests cover golden payloads, matching and stable IDs.
 
 Edited or dismissed GitHub reviews use an explicit upstream `timestamp` or a review `updated_at`; when neither exists their occurrence time is unknown, rather than backdating the edit to the original review submission.
+
+Notion detail keeps a selected page snapshot: content is capped at 64 KiB,
+large arbitrary properties are omitted, and `record.truncated` signals an
+incomplete snapshot. Notion summaries cap at 200 Unicode code points, matching
+the payload schema. Page links opened from database views prefer their `?p=`
+page ID. A stable native occurrence time takes priority over a newly fetched
+edit time for fallback identity. Without a connection filter, events from two
+authorized connections remain distinct.
+
+## Resolving Slack channel names
+
+Raw Slack message events carry channel IDs without names. Before persisting a
+name-based subscription, call the Slack declaration's `resolveArguments` (also
+exported as `resolveSlackMessageCreatedArguments`). Supply a lookup callback
+scoped to the host's authorized workspace and connection. Reject ambiguity in
+the host or ask for the connection to be selected; the adapter performs no
+authentication or network calls.
+
+```ts
+import { slackMessageCreatedMcpEvent } from "@relayfile/adapter-slack/mcp-events";
+const args = await slackMessageCreatedMcpEvent.resolveArguments(
+  { channel: "#product-updates", connectionId },
+  async ({ channel, connectionId }) => lookupAuthorizedSlackChannel(channel, connectionId),
+);
+// Persist args, including server-resolved channelId, and pass them directly to
+// matches on live events and replay. Do not reparse stored resolved arguments.
+```
+
+The lookup returns `{ id: "C…" }` or null. An unresolved name is rejected before
+subscription storage. ID-only clients can use `parseArguments` directly, and a
+resolution callback can return known IDs from an authorized cache. `channelId` is a server-owned
+field on resolved arguments and is intentionally rejected in public input.
+This preserves name subscriptions even when an incoming event has no channelName.

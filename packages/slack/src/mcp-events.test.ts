@@ -191,3 +191,78 @@ test("Slack declaration consumes actual adapter output and suppresses membership
     }),
   );
 });
+
+test("Slack channel-name resolution persists an ID for actual name-free events", async () => {
+  const args = await event.resolveArguments(
+    { channel: "#Product-Updates", mention: true, connectionId: "install-1" },
+    async (query) => {
+      assert.deepEqual(query, {
+        channel: "product-updates",
+        connectionId: "install-1",
+      });
+      return { id: "C12345678" };
+    },
+  );
+  assert.deepEqual(args, {
+    channel: "product-updates",
+    mention: true,
+    connectionId: "install-1",
+    channelId: "c12345678",
+  });
+  const normalized = normalizeSlackWebhook({
+    type: "event_callback",
+    team_id: "T1",
+    event_id: "Ev1",
+    event_time: 1780648879,
+    event: {
+      type: "app_mention",
+      channel: "C12345678",
+      ts: payload.ts,
+      text: "hello",
+      user: "U1",
+    },
+  });
+  const occurrence = await event.normalize({
+    workspaceId: "w",
+    connectionId: "install-1",
+    ...normalized,
+  });
+  assert.ok(occurrence);
+  assert.equal(occurrence.data.channelName, null);
+  assert.ok(event.matches(JSON.parse(JSON.stringify(args)), occurrence.data));
+});
+test("Slack resolution preserves ID arguments and rejects injected fields", async () => {
+  const args = await event.resolveArguments(
+    { channel: "C12345678" },
+    async (query) => {
+      assert.equal(query.channel, "c12345678");
+      return { id: "C12345678" };
+    },
+  );
+  assert.deepEqual(args, { channel: "c12345678" });
+  await assert.rejects(
+    event.resolveArguments(
+      { channel: "#updates", channelId: "COTHER" },
+      async () => ({ id: "C12345678" }),
+    ),
+    /Unknown argument/,
+  );
+  await assert.rejects(
+    event.resolveArguments({ channel: "#missing" }, async () => null),
+    /could not be resolved/,
+  );
+});
+
+test("Slack names that resemble IDs still use the scoped resolver", async () => {
+  for (const channel of ["#general2026", "general2026"]) {
+    let called = false;
+    const args = await event.resolveArguments({ channel }, async (query) => {
+      called = true;
+      assert.equal(query.channel, "general2026");
+      return { id: "C12345678" };
+    });
+    assert.ok(called);
+    assert.equal(args.channelId, "c12345678");
+    assert.ok(event.matches(args, { channel: "C12345678" }));
+  }
+});
