@@ -212,6 +212,9 @@ function declaration(kind: "issue" | "comment") {
           envelopeTime,
         ]);
       const detailText = bodyText(entity.body ?? fields.description);
+      const detailEntity = { ...sourceEntity };
+      // Parent context is represented by the selected fields above, not an ingress envelope.
+      if (kind === "comment") delete detailEntity.issue;
       return {
         sourceId: `jira:${(await eventHash(canonicalEventJson([input.connectionId ?? input.workspaceId, canonicalEventType, entityId, key]))).slice(0, 40)}`,
         occurredAt: date(
@@ -224,7 +227,7 @@ function declaration(kind: "issue" | "comment") {
         detail: boundedMcpEventDetail({
           ...data,
           text: detailText,
-          entity,
+          entity: detailEntity,
           eventType: input.eventType,
           changes,
         }, { ...data, eventType: input.eventType }, detailText),

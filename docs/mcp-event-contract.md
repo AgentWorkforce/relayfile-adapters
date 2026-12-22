@@ -289,6 +289,10 @@ Jira comment activity uses the native comment action even when the legacy
 normalizer marks its completed parent issue as `comment.completed`. Detail reads
 retain normalized Linear previousData and Jira changelog metadata, while Jira ADF
 comment bodies are rendered as plain text in wake summaries.
+Jira detail projects the provider entity without `_webhook` or `_connection`
+ingress metadata; comment parent context is exposed through selected issue and
+project fields rather than a copied parent envelope. Verification claims stay
+on the ingress path.
 
 Linear, Jira and GitLab detail reads retain the full entity and change metadata
 when the serialized record fits 64 KiB. Larger records return a selected snapshot

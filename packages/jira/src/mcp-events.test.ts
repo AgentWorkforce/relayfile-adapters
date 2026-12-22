@@ -164,7 +164,7 @@ test("Jira normalized records preserve changelog and render ADF comments", async
   assert.equal(occurrence.data.action, "created");
   assert.equal(occurrence.data.summary, "ENG-1 comment created: Ship today Please review.");
   assert.equal(occurrence.detail.text, "Ship today\nPlease review.");
-  assert.deepEqual(occurrence.detail.entity, { id: "c", body, issue, _webhook: { webhookEvent: "comment_created", changelog: { items: [{ field: "body" }] }, timestamp: "2026-12-01T00:00:00Z" } });
+  assert.deepEqual(occurrence.detail.entity, { id: "c", body });
   assert.deepEqual(occurrence.detail.changes, { items: [{ field: "body" }] });
   assert.equal(occurrence.occurredAt?.toISOString(), "2026-12-01T00:00:00.000Z");
   assert.equal(await event.normalize({ workspaceId: "w", eventType: "comment.completed", payload: { id: "c", issue } }), null);
@@ -257,4 +257,28 @@ test("oversized jira matching fields remain intact for the host to refuse", asyn
     assert.equal(occurrence.detail.truncated, true);
     assert.notEqual(occurrence.detail.title, title);
   }
+});
+
+
+test("Jira detail projects raw and normalized entities without ingress or parent metadata", async () => {
+  const comment = { id: "c", body: "Review", updated: "2026-12-01T00:00:00Z" };
+  const issue = { id: "i", key: "ENG-1", fields: { summary: "Ship", project: { id: "p" } } };
+  const event = mcpEvents[1]!;
+  const raw = await event.normalize({ workspaceId: "w", eventType: "comment.updated", deliveryId: "same-fact", payload: { comment, issue } });
+  const normalized = await event.normalize({ workspaceId: "w", eventType: "comment.completed", deliveryId: "same-fact", payload: {
+    ...comment, issue,
+    _connection: { connectionId: "transport-only" },
+    _webhook: { webhookEvent: "comment_updated", claims: { aud: "verification-only" }, issue },
+  } });
+  assert.ok(raw && normalized);
+  assert.deepEqual(raw.detail.entity, comment);
+  assert.deepEqual(normalized.detail.entity, comment);
+  assert.deepEqual(normalized.data, raw.data);
+  assert.equal(normalized.sourceId, raw.sourceId);
+  assert.doesNotMatch(JSON.stringify(normalized.detail), /verification-only|transport-only|_webhook|_connection/);
+  const updated = await mcpEvents[0]!.normalize({ workspaceId: "w", eventType: "issue.updated", payload: {
+    ...issue, _webhook: { claims: { aud: "verification-only" } }, _connection: { connectionId: "transport-only" },
+  } });
+  assert.ok(updated);
+  assert.deepEqual(updated.detail.entity, issue);
 });
