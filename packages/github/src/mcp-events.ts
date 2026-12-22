@@ -1,4 +1,4 @@
-import { boundedGitHubEvent } from "./mcp-event-common.js";
+import { boundedGitHubEvent, deletionTimestamp } from "./mcp-event-common.js";
 export {
   GitHubEventArgumentError,
   type GitHubEvent,
@@ -392,7 +392,7 @@ export async function githubPullRequestEventFrom(
     sourceId,
     // A comment's update/create dates do not describe its deletion.
     occurredAt: deletedComment
-      ? timestamp(input.timestamp)
+      ? deletionTimestamp(input.timestamp)
       : kind === "pull_request_review" &&
       (rawAction === "edited" || rawAction === "dismissed")
         ? timestamp(input.timestamp, review?.updated_at)

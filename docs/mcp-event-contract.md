@@ -178,7 +178,8 @@ Deleted GitHub issues, conversation comments and review comments use valid
 and recent-event reads. These routes never fall back to an old record's edit or
 creation date. Original provider timestamps remain in detail, and source IDs and
 matching fields stay unchanged. This uses the existing `Date | null` contract;
-branch deletions already leave occurrence time to the host.
+branch deletion behavior is unchanged: an integer `repository.pushed_at` supplies
+the occurrence time, otherwise it is `null` for the host to assign.
 
 Notion detail keeps a selected page snapshot: content is capped at 64 KiB,
 large arbitrary properties are omitted, and `record.truncated` signals an

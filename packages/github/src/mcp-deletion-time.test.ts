@@ -78,7 +78,7 @@ for (const fixture of fixtures) {
     const baseline = await fixture.declaration.normalize(fixture.input);
     assert.ok(baseline);
     assert.equal(baseline.sourceId, fixture.sourceId);
-    for (const timestamp of [undefined, null, "invalid", arrival, laterArrival]) {
+    for (const timestamp of [undefined, null, "invalid", "2026-02-30T18:00:00Z", arrival, laterArrival]) {
       const occurrence = await fixture.declaration.normalize({ ...fixture.input, timestamp });
       assert.ok(occurrence);
       assert.equal(occurrence.sourceId, fixture.sourceId);
@@ -91,12 +91,27 @@ for (const fixture of fixtures) {
   });
 
   test(`${fixture.route}: missing or invalid arrival never falls back to a record date`, async () => {
-    for (const timestamp of [undefined, null, "invalid", "", " "]) {
+    for (const timestamp of [undefined, null, "invalid", "", " ", "2026-02-30T18:00:00Z", "2025-02-29T18:00:00Z", "1900-02-29T18:00:00Z", "2026-04-31T18:00:00Z", "2026-00-10T18:00:00Z", "2026-13-10T18:00:00Z", "2026-01-00T18:00:00Z"]) {
       const occurrence = await fixture.declaration.normalize({ ...fixture.input, timestamp });
       assert.ok(occurrence);
       assert.equal(occurrence.occurredAt, null);
       assert.equal(occurrence.sourceId, fixture.sourceId);
       assert.equal((occurrence.detail[fixture.detailEntity] as Record<string, unknown>).updatedAt, old);
+    }
+  });
+
+  test(`${fixture.route}: valid leap dates, offsets and RFC 2822 arrivals still work`, async () => {
+    for (const [timestamp, expected] of [
+      ["2024-02-29T18:00:00Z", "2024-02-29T18:00:00.000Z"],
+      ["2000-02-29T18:00:00Z", "2000-02-29T18:00:00.000Z"],
+      ["2026-02-28T23:00:00-05:00", "2026-03-01T04:00:00.000Z"],
+      ["2026-03-01T00:30:00+02:00", "2026-02-28T22:30:00.000Z"],
+      ["Mon, 02 Mar 2026 18:00:00 GMT", "2026-03-02T18:00:00.000Z"],
+    ]) {
+      const occurrence = await fixture.declaration.normalize({ ...fixture.input, timestamp });
+      assert.ok(occurrence);
+      assert.equal(occurrence.occurredAt?.toISOString(), expected);
+      assert.equal(occurrence.sourceId, fixture.sourceId);
     }
   });
 
@@ -128,22 +143,45 @@ test("review timestamp precedence remains unchanged", async () => {
   }
 });
 
-test("deleted branches already leave occurrence time to the receiving host", async () => {
-  const occurrence = await githubBranchMcpEvent.normalize({
-    workspaceId: "example",
-    timestamp: arrival,
-    eventType: "push",
-    payload: {
-      repository,
-      ref: "refs/heads/topic",
-      deleted: true,
-      before: "old-head",
-      after: "0000000000000000000000000000000000000000",
-      head_commit: { id: "old-head", timestamp: old },
-    },
-  });
-  assert.ok(occurrence);
-  assert.equal(occurrence.data.action, "deleted");
-  assert.equal(occurrence.occurredAt, null);
-  assert.equal(occurrence.sourceId, "github:0e4c98ccc1d79c93ac17103c9c143913e5600a72");
+test("non-delete calendar rollover behavior remains unchanged", async () => {
+  for (const fixture of fixtures) {
+    const payload = structuredClone(fixture.input.payload);
+    for (const key of ["issue", "pull_request", "comment"]) {
+      if (payload[key]) {
+        payload[key] = { ...(payload[key] as Record<string, unknown>), updated_at: "2026-02-30T18:00:00Z" };
+      }
+    }
+    const occurrence = await fixture.declaration.normalize({
+      ...fixture.input,
+      eventType: `${fixture.input.eventType.split(".")[0]}.edited`,
+      payload: { ...payload, action: "edited" },
+    });
+    assert.ok(occurrence);
+    assert.equal(occurrence.occurredAt?.toISOString(), "2026-03-02T18:00:00.000Z");
+  }
+});
+
+test("deleted branches use pushed_at when present and otherwise leave time to the host", async () => {
+  for (const pushedAt of [undefined, Date.parse(old) / 1_000]) {
+    const occurrence = await githubBranchMcpEvent.normalize({
+      workspaceId: "example",
+      timestamp: arrival,
+      eventType: "push",
+      payload: {
+        repository: { ...repository, ...(pushedAt === undefined ? {} : { pushed_at: pushedAt }) },
+        ref: "refs/heads/topic",
+        deleted: true,
+        before: "old-head",
+        after: "0000000000000000000000000000000000000000",
+        head_commit: { id: "old-head", timestamp: old },
+      },
+    });
+    assert.ok(occurrence);
+    assert.equal(occurrence.data.action, "deleted");
+    assert.equal(occurrence.occurredAt?.toISOString() ?? null,
+      pushedAt === undefined ? null : new Date(old).toISOString());
+    if (pushedAt === undefined) {
+      assert.equal(occurrence.sourceId, "github:0e4c98ccc1d79c93ac17103c9c143913e5600a72");
+    }
+  }
 });

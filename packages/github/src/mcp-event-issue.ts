@@ -1,6 +1,7 @@
 import { defineMcpEvent } from "@relayfile/adapter-core/mcp-events";
 import {
   boundedGitHubEvent,
+  deletionTimestamp,
   GitHubEventArgumentError,
   SUMMARY_CHARS,
   body,
@@ -228,7 +229,7 @@ export async function githubIssueEventFrom(
     // Deletion does not re-stamp the issue or comment. The host owns arrival
     // time when the caller has not supplied one; old record dates are not it.
     occurredAt: action === "deleted"
-      ? timestamp(input.timestamp)
+      ? deletionTimestamp(input.timestamp)
       : timestamp(comment?.updated_at, comment?.created_at, issue.updated_at),
     data: {
       repo,
