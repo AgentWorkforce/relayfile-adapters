@@ -47,6 +47,8 @@ const declaration = defineMcpEvent({
   revision: 1,
   nextSteps: "Read the detail.",
   sourceWebhookTypes: ["updated"],
+  filters: [],
+  upgradable: [],
   definition: {
     name: "sample.updated",
     description: "An update.",
@@ -90,6 +92,11 @@ test("declarations supply thin inbox payload and separate detail", () => {
       definition: { ...declaration.definition, payloadSchema: schema },
     }),
   );
+  for (const patch of [
+    { filters: [{ argument: "missing", fields: ["summary"] }] },
+    { filters: [{ argument: "missing", fields: [] }] },
+    { upgradable: ["summary"] },
+  ]) assert.throws(() => validateMcpEventDeclaration({ ...declaration, ...patch }));
   for (const invalid of [
     { type: "object", properties: [] },
     { type: "object", properties: { id: "string" } },
@@ -147,6 +154,8 @@ test("generator detects drift, missing builds, invalid exports and duplicate nam
       revision: 1,
       nextSteps: declaration.nextSteps,
       sourceWebhookTypes: declaration.sourceWebhookTypes,
+      filters: declaration.filters,
+      upgradable: declaration.upgradable,
       definition: declaration.definition,
     });
     const source = `const declaration = ${descriptor}; for (const key of ["parseArguments","normalize","matches","summarize","sourceId","detail","payload"]) declaration[key] = () => null; export const mcpEvents = [declaration];`;
@@ -158,6 +167,8 @@ test("generator detects drift, missing builds, invalid exports and duplicate nam
         revision: 1,
         nextSteps: declaration.nextSteps,
         sourceWebhookTypes: declaration.sourceWebhookTypes,
+        filters: declaration.filters,
+        upgradable: declaration.upgradable,
         packageName: "@relayfile/adapter-sample",
         definition: declaration.definition,
       },

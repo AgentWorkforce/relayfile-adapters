@@ -213,10 +213,8 @@ test("Notion bounded snapshots omit arbitrary properties and preserve valid text
   });
   assert.ok(occurrence);
   const snapshot = event.detail(occurrence).record as Record<string, unknown>;
-  assert.equal(
-    new TextEncoder().encode(String(snapshot.content)).byteLength,
-    NOTION_PAGE_CONTENT_MAX_BYTES,
-  );
+  assert.ok(new TextEncoder().encode(String(snapshot.content)).byteLength < NOTION_PAGE_CONTENT_MAX_BYTES);
+  assert.ok(new TextEncoder().encode(JSON.stringify(event.detail(occurrence))).byteLength <= 65536);
   assert.equal(snapshot.truncated, true);
   assert.equal(snapshot.properties, undefined);
   assert.ok(Array.from(String(snapshot.title)).length <= 2000);
@@ -274,5 +272,22 @@ test("Notion title-only truncation reports incomplete detail at the code-point b
     assert.equal(Array.from(String(snapshot.title)).length, 2000);
     assert.equal(snapshot.content, "short");
     assert.equal(snapshot.truncated, length > 2000);
+  }
+});
+
+
+test("Notion whole-detail budget counts Unicode metadata and JSON escaping", async () => {
+  for (const content of ['"\n\\'.repeat(30000), '😀'.repeat(20000)]) {
+    const occurrence = await event.normalize({ ...input, deliveryId: "d".repeat(1000), payload: {
+      ...record, title: "😀".repeat(2100), url: "https://notion.so/" + "a".repeat(3000), content,
+    } });
+    assert.ok(occurrence);
+    const detail = event.detail(occurrence);
+    const snapshot = detail.record as Record<string, unknown>;
+    assert.ok(new TextEncoder().encode(JSON.stringify(detail)).byteLength <= 65536);
+    assert.equal(snapshot.truncated, true);
+    assert.ok(content.startsWith(String(snapshot.content)));
+    assert.equal(new TextDecoder().decode(new TextEncoder().encode(String(snapshot.content))), snapshot.content);
+    assert.equal(String(detail.deliveryId).length, 256);
   }
 });

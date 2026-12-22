@@ -13,9 +13,13 @@ const filters = entry?.parseFilters({ repo: "acme/api", labels: ["bug"] });
 
 `list()` returns all entries. `get(name)` returns a declaration entry or
 `undefined`; each includes discovery schemas, next steps, source types, original
-parser/matcher functions, and the provider's full executable `declaration`.
+canonical parser, declarative `filters`/`upgradable` metadata, and the provider's
+full executable `declaration`. Registry `matches` evaluates the shared rules;
+`declaration.matches` remains the reference/custom matcher.
 `catalogVersion` (also exported as `MCP_EVENT_CATALOG_VERSION`) accompanies the
-JSON-compatible discovery envelope. Hosts supply authorized provider records and
+JSON-compatible discovery envelope, alongside `EVENT_LIMITS` and the 200-character
+summary bound. The same data is exported by `@relayfile/adapter-core/mcp-events`.
+Hosts supply authorized provider records and
 own subscription persistence and delivery. No file-tree mount is required.
 
 See `docs/mcp-event-contract.md` in the repository for filters, provider input

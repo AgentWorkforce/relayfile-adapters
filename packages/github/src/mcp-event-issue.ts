@@ -293,6 +293,12 @@ export const githubIssueMcpEvent = defineMcpEvent({
   revision: 1,
   nextSteps: GITHUB_ISSUE_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_ISSUE_KINDS],
+  filters: [
+    { argument: "repo", fields: ["repo"], normalize: ["lowercase"], required: true },
+    { argument: "issueNumber", fields: ["issueNumber"] },
+    { argument: "actions", fields: ["action"] },
+    { argument: "labels", fields: ["labels", "label"], mode: "any", normalize: ["lowercase"] },
+  ],
   definition: GITHUB_ISSUE_EVENT_DEFINITION,
   parseArguments: parseGitHubIssueArguments,
   matches: matchesGitHubIssueFilter,

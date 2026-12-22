@@ -1,5 +1,6 @@
 import {
   defineMcpEvent,
+  exceededMcpEventDetailLimit,
   eventHash,
   type McpEventOccurrence,
 } from "@relayfile/adapter-core/mcp-events";
@@ -146,7 +147,7 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
   )
     return null;
   const pageId = notionId(input.record.id);
-  if (!pageId || !input.connectionId.trim()) return null;
+  if (!pageId || !input.connectionId.trim() || input.connectionId.trim().length > 256) return null;
   const parent = object(input.record.parent);
   const databaseId =
     notionId(input.record.database_id) ?? notionId(parent?.database_id);
@@ -236,16 +237,35 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
     archived: input.record.archived === true,
     in_trash: input.record.in_trash === true,
   };
+  const deliveryId = text(input.deliveryId);
+  const boundedDeliveryId = deliveryId ? Array.from(deliveryId).slice(0, 256).join("") : null;
+  const detail = {
+    ...data,
+    record: snapshot,
+    deliveryId: boundedDeliveryId,
+    sourceTimestamped: !Number.isNaN(occurredAt.getTime()),
+  };
+  if (boundedDeliveryId !== deliveryId) snapshot.truncated = true;
+  if (exceededMcpEventDetailLimit(detail)) {
+    // The budget covers serialized detail, including metadata and JSON escapes.
+    snapshot.truncated = true;
+    const points = Array.from(typeof snapshot.content === "string" ? snapshot.content : "");
+    snapshot.content = "";
+    if (exceededMcpEventDetailLimit(detail)) return null;
+    let low = 0, high = points.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      snapshot.content = points.slice(0, mid).join("");
+      if (exceededMcpEventDetailLimit(detail)) high = mid - 1;
+      else low = mid;
+    }
+    snapshot.content = points.slice(0, low).join("");
+  }
   return {
     sourceId: `notion:${(await eventHash(JSON.stringify([input.workspaceId, input.connectionId.trim(), identity]))).slice(0, 40)}`,
     occurredAt: Number.isNaN(occurredAt.getTime()) ? null : occurredAt,
     data,
-    detail: {
-      ...data,
-      record: snapshot,
-      deliveryId: text(input.deliveryId),
-      sourceTimestamped: !Number.isNaN(occurredAt.getTime()),
-    },
+    detail,
   };
 }
 export function matchesNotionPageUpdatedFilter(
@@ -273,9 +293,14 @@ function notionSummary(value: unknown): string {
 /** payload is the fetched Notion page; detail keeps a bounded snapshot. */
 const notionPageUpdatedBase = defineMcpEvent({
   providerId: "notion",
-  revision: 1,
+  revision: 2,
   nextSteps: NOTION_PAGE_UPDATED_NEXT_STEPS,
   sourceWebhookTypes: ["page.created", "page.content_updated", "page.properties_updated", "page.moved", "page.undeleted"],
+  filters: [
+    { argument: "page", fields: ["pageId"] },
+    { argument: "database", fields: ["databaseId"] },
+    { argument: "connectionId", fields: ["connectionId"] },
+  ],
   definition: NOTION_PAGE_UPDATED_EVENT_DEFINITION,
   parseArguments: parseNotionPageUpdatedArguments,
   matches: matchesNotionPageUpdatedFilter,
