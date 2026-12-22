@@ -11,6 +11,7 @@ const fixtures: [string, Record<string, unknown>, (body: string) => McpEventInpu
   ["github.pull_request", { repo: "acme/api" }, body => input("pull_request.opened", { repository: { full_name: "acme/api" }, action: "opened", pull_request: { number: 1, body, html_url: "https://github.com/acme/api/pull/1" } })],
   ["github.issue", { repo: "acme/api" }, body => input("issues.opened", { repository: { full_name: "acme/api" }, action: "opened", issue: { number: 1, body, labels: [], html_url: "https://github.com/acme/api/issues/1" } })],
   ["github.branch", { repo: "acme/api" }, message => input("push", { repository: { full_name: "acme/api" }, ref: "refs/heads/topic", created: true, after: "abc", head_commit: { id: "abc", message, url: "https://github.com/acme/api/commit/abc" } })],
+  ["github.workflow_run", { repo: "acme/api" }, name => input("workflow_run.completed", { repository: { id: 1, full_name: "acme/api" }, action: "completed", workflow: { name }, workflow_run: { id: 2, workflow_id: 3, run_attempt: 1, head_sha: "a".repeat(40), head_branch: "main", status: "completed", conclusion: "failure" } })],
   ["slack.message.created", { channel: "C12345678" }, text => input("message.created", { channel: "C12345678", ts: "1700000000.000001", text })],
   ["notion.page.updated", { page: pageId }, content => input("page.content_updated", { id: pageId, title: "Plan", content, url: "https://notion.so/page", last_edited_time: "2026-12-01T00:00:00Z" })],
   ["linear.issue", { issue: "i" }, description => input("issue.update", { type: "Issue", action: "update", data: { id: "i", projectId: "p", description } })],
@@ -31,7 +32,7 @@ async function envelope(name: string, args: Record<string, unknown>, source: Mcp
   const entry = MCP_EVENT_REGISTRY.get(name)!;
   const event = await entry.declaration.normalize(source);
   assert.ok(event, name);
-  const recordRef = { id: event.sourceId, ...(typeof event.data.url === "string" ? { url: event.data.url } : {}) };
+  const recordRef = event.recordRef ?? { id: event.sourceId, ...(typeof event.data.url === "string" ? { url: event.data.url } : {}) };
   const projected = entry.projectFields(event.data, { ...event, recordRef });
   const summary = entry.declaration.summarize(event);
   const wire = { version: 2, catalogVersion: MCP_EVENT_REGISTRY.catalogVersion, name, provider: entry.providerId,
