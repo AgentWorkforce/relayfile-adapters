@@ -304,6 +304,8 @@ export const slackMessageCreatedMcpEvent = Object.assign(
   defineMcpEvent({
     providerId: "slack",
     revision: 1,
+    nextSteps: SLACK_MESSAGE_CREATED_NEXT_STEPS,
+    sourceWebhookTypes: ["message.created", "app.mention", "app_mention"],
     definition: SLACK_MESSAGE_CREATED_EVENT_DEFINITION,
     parseArguments: parseSlackMessageCreatedArguments,
     normalize: (input) =>

@@ -291,6 +291,8 @@ export const GITHUB_ISSUE_NEXT_STEPS =
 export const githubIssueMcpEvent = defineMcpEvent({
   providerId: "github",
   revision: 1,
+  nextSteps: GITHUB_ISSUE_NEXT_STEPS,
+  sourceWebhookTypes: [...GITHUB_ISSUE_KINDS],
   definition: GITHUB_ISSUE_EVENT_DEFINITION,
   parseArguments: parseGitHubIssueArguments,
   matches: matchesGitHubIssueFilter,

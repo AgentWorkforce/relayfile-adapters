@@ -285,6 +285,8 @@ export const GITHUB_BRANCH_NEXT_STEPS =
 export const githubBranchMcpEvent = defineMcpEvent({
   providerId: "github",
   revision: 1,
+  nextSteps: GITHUB_BRANCH_NEXT_STEPS,
+  sourceWebhookTypes: ["push"],
   definition: GITHUB_BRANCH_EVENT_DEFINITION,
   parseArguments: parseGitHubBranchArguments,
   matches: matchesGitHubBranchFilter,

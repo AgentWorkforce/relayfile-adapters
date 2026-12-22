@@ -250,7 +250,7 @@ then regenerate the catalogs so persona authoring stays typed against them — s
 
 ## MCP events
 
-Adapters also own runtime-neutral MCP event declarations and a generated, versioned discovery catalogue. See the [MCP event contract](mcp-event-contract.md).
+Adapters also own runtime-neutral MCP event declarations and a generated, versioned discovery catalogue. Consumers use `@relayfile/mcp-events` for the aggregate executable registry (`MCP_EVENT_REGISTRY.list()`, `.get(name)`, `.envelope()`) or direct adapter subpaths for individual declarations. See the [MCP event contract](mcp-event-contract.md).
 
 ## Development
 ```bash

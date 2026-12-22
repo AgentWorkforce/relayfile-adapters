@@ -49,7 +49,8 @@ const GENERATED_HEADER = `/**
 const NON_ADAPTER_PACKAGES = new Set([
   "@relayfile/adapter-core",
   "@relayfile/webhook-server",
-  "@relayfile/relay-helpers"
+  "@relayfile/relay-helpers",
+  "@relayfile/mcp-events"
 ]);
 
 export async function generateTriggerCatalog(repoRoot?: string): Promise<TriggerCatalogGeneration> {

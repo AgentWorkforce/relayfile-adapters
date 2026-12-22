@@ -27,7 +27,7 @@ GitHub/GitLab/Slack/...
 
 See the [repository guide](docs/repository-guide.md) for the supported setup, current limitations and technical reference.
 
-MCP event declarations, runtime helpers and the versioned discovery catalogue are described in [the MCP event contract](docs/mcp-event-contract.md).
+The single-import `@relayfile/mcp-events` registry, per-adapter MCP event declarations, runtime helpers and versioned discovery catalogue are described in [the MCP event contract](docs/mcp-event-contract.md).
 
 ## License
 
