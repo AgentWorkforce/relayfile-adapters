@@ -123,3 +123,24 @@ webhooks:
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('MCP event runtime bundles for Workers without Node or schema tooling', async () => {
+  const result = await build({
+    absWorkingDir: repoRoot,
+    stdin: {
+      contents: 'export * from "@relayfile/adapter-core/mcp-events";',
+      resolveDir: repoRoot,
+      sourcefile: 'mcp-event-consumer.js',
+    },
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    treeShaking: false,
+    ignoreAnnotations: true,
+    write: false,
+    metafile: true,
+  });
+  const inputs = Object.keys(result.metafile.inputs);
+  assert.ok(inputs.some(path => path.endsWith('mcp-events/types.js')));
+  assert.ok(inputs.every(path => !path.includes('node_modules/ajv/') && !path.endsWith('catalog-generator.js')));
+});

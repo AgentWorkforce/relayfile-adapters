@@ -91,6 +91,7 @@
   },
   "dependencies": {
     "@scalar/postman-to-openapi": "^0.6.0",
+    "ajv": "^8.20.0",
     "cheerio": "^1.2.0",
     "minimatch": "^11.0.9",
     "yaml": "^2.8.1"

@@ -1,3 +1,4 @@
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { createHash } from "node:crypto";
 import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -37,13 +38,16 @@ export async function generateMcpEventCatalog(repoRoot?: string) {
   return { catalog, catalogVersion, adaptersWithoutMcpEvents };
 }
 
+const schemaValidator = new Ajv2020({ strict: false, validateFormats: false });
+
 export function validateMcpEventDeclaration(value: McpEventDeclaration): void {
   if (!value || typeof value.providerId !== "string" || !value.providerId || !Number.isSafeInteger(value.revision) || value.revision < 1) throw new Error("Invalid MCP event provider/revision");
   const definition = value.definition;
   if (!definition || typeof definition.name !== "string" || !definition.name.startsWith(`${value.providerId}.`) || typeof definition.description !== "string" || !definition.description || definition.description.length > 500) throw new Error("Invalid MCP event name/description");
   if (JSON.stringify(definition.delivery) !== '["webhook"]') throw new Error(`Invalid delivery for ${definition.name}`);
   for (const schema of [definition.inputSchema, definition.payloadSchema]) {
-    if (!schema || schema.type !== "object" || !schema.properties || typeof schema.properties !== "object") throw new Error(`Invalid object schema for ${definition.name}`);
+    if (!schema || schema.type !== "object" || !schema.properties || (typeof schema.properties !== "object" || Array.isArray(schema.properties))) throw new Error(`Invalid object schema for ${definition.name}`);
+    try { schemaValidator.compile(schema); } catch (error) { throw new Error(`Invalid JSON Schema for ${definition.name}: ${String(error)}`); }
   }
   for (const method of ["parseArguments", "normalize", "matches", "summarize", "sourceId", "detail", "payload"] as const) {
     if (typeof value[method] !== "function") throw new Error(`Missing ${method} on ${definition.name}`);
