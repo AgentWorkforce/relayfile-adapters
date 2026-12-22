@@ -1,0 +1,72 @@
+/** Runtime-neutral MCP event contract. No transport, database or mount access. */
+export type McpEventRecord = Record<string, unknown>;
+export interface McpEventInput {
+  workspaceId: string;
+  connectionId?: string | null;
+  eventType: string;
+  /** Provider webhook payload, or the adapter-normalized record for record ingress. */
+  payload: McpEventRecord;
+  deliveryId?: string | null;
+}
+export interface McpEventOccurrence {
+  sourceId: string;
+  occurredAt: Date | null;
+  match: McpEventRecord;
+  /** Thin wake payload before the inbox-specific agent field is added. */
+  data: McpEventRecord;
+  detail: McpEventRecord;
+}
+export interface McpEventDefinition {
+  name: string;
+  description: string;
+  delivery: readonly ["webhook"];
+  inputSchema: Readonly<McpEventRecord>;
+  payloadSchema: Readonly<McpEventRecord>;
+}
+export interface McpEventDeclaration {
+  providerId: string;
+  /** Increment when implementation semantics change without a schema change. */
+  revision: number;
+  definition: McpEventDefinition;
+  parseArguments(raw: McpEventRecord): McpEventRecord;
+  normalize(input: McpEventInput): Promise<McpEventOccurrence | null>;
+  /** Arguments have been parsed; data may be a stored occurrence for replay. */
+  matches(args: McpEventRecord, data: McpEventRecord): boolean;
+  summarize(event: McpEventOccurrence): string;
+  sourceId(event: McpEventOccurrence): string;
+  detail(event: McpEventOccurrence): McpEventRecord;
+  payload(event: McpEventOccurrence, agent: string): McpEventRecord;
+}
+export interface McpEventCatalogEntry {
+  providerId: string;
+  revision: number;
+  packageName: string;
+  definition: McpEventDefinition;
+}
+export function defineMcpEvent(input: Omit<McpEventDeclaration, "summarize" | "sourceId" | "detail" | "payload">): McpEventDeclaration {
+  return {
+    ...input,
+    summarize: event => shortSummary(String(event.data.summary ?? "")),
+    sourceId: event => event.sourceId,
+    detail: event => event.detail,
+    payload: (event, agent) => ({ ...event.data, summary: shortSummary(String(event.data.summary ?? "")), agent }),
+  };
+}
+export function shortSummary(value: string): string {
+  const flat = value.replace(/\s+/g, " ").trim();
+  return flat.length <= 200 ? flat : `${flat.slice(0, 199)}…`;
+}
+/** Deterministic JSON for JSON-compatible provider payloads. */
+export function canonicalEventJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalEventJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const record = value as McpEventRecord;
+    return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalEventJson(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+/** Matches existing cloud source IDs; Web Crypto works in Node and Workers. */
+export async function eventHash(value: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
