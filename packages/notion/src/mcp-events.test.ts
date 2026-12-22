@@ -264,3 +264,15 @@ test("Notion native occurrence time stabilizes identity across fetched revisions
     null,
   );
 });
+
+
+test("Notion title-only truncation reports incomplete detail at the code-point boundary", async () => {
+  for (const length of [2000, 2001]) {
+    const occurrence = await event.normalize({ ...input, payload: { ...record, title: "😀".repeat(length), content: "short" } });
+    assert.ok(occurrence);
+    const snapshot = event.detail(occurrence).record as Record<string, unknown>;
+    assert.equal(Array.from(String(snapshot.title)).length, 2000);
+    assert.equal(snapshot.content, "short");
+    assert.equal(snapshot.truncated, length > 2000);
+  }
+});

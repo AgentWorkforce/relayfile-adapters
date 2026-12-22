@@ -232,7 +232,7 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
           { stream: contentTruncated },
         )
       : null,
-    truncated: input.record.truncated === true || contentTruncated,
+    truncated: input.record.truncated === true || contentTruncated || Array.from(title).length > 2000,
     archived: input.record.archived === true,
     in_trash: input.record.in_trash === true,
   };
