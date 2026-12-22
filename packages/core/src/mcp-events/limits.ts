@@ -46,7 +46,7 @@ export function projectMcpEventFields(
     fields[key] = value;
   }
   const limit = exceededMcpEventFieldLimit(fields);
-  if (limit) throw new RangeError(`MCP event fields exceed their budget: ${limit}`);
+  if (limit) throw new RangeError(limit);
   return { fields: fields as McpEventFields, truncated };
 }
 

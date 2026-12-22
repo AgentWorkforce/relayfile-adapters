@@ -23,7 +23,8 @@ test("matching strings and label sets are unchanged and oversized matching field
   for (const count of [64, 65, 100, 128, 129]) {
     const labels = Array.from({ length: count }, (_, i) => `label-${i}`);
     const values = { id: "i", labels };
-    if (count > 128) assert.throws(() => projectMcpEventFields(entry, values), /128 items per list/);
+    if (count > 128) assert.throws(() => projectMcpEventFields(entry, values), error =>
+      error instanceof RangeError && error.message === "fields: 128 items per list");
     else assert.equal(projectMcpEventFields(entry, values).fields.labels, labels);
     assert.equal(values.labels.length, count);
   }
