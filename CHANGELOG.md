@@ -4,6 +4,19 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+## [adapters-r194] - 2026-12-22
+
+### Published packages
+
+- `@relayfile/adapter-core@0.12.0`
+- `@relayfile/adapter-github@0.9.0`
+- `@relayfile/adapter-gitlab@0.8.0`
+- `@relayfile/adapter-jira@0.7.0`
+- `@relayfile/adapter-linear@0.7.0`
+- `@relayfile/adapter-notion@0.8.0`
+- `@relayfile/adapter-slack@0.8.0`
+- `@relayfile/mcp-events@0.3.0`
+
 ### Added
 
 - `@relayfile/mcp-events` expands the generated executable registry to ten GitHub, Slack, Notion, Linear, Jira and GitLab events.
@@ -14,6 +27,8 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 - `@relayfile/adapter-core` exports one whole-detail byte-bound helper that preserves metadata and cuts designated text only at code-point boundaries.
 - `@relayfile/mcp-events` exposes the same matching data and limits and evaluates rules through its single registry.
 - `@relayfile/adapter-notion` bounds complete serialized MCP detail to 64 KiB through the shared helper, preserving delivery identity, metadata and JSON escapes.
+- `@relayfile/adapter-github` expand providers with shared envelope policy (#345)
+- `@relayfile/adapter-github` publish matching data and envelope limits (#347)
 
 ### Changed
 
