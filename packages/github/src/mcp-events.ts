@@ -488,6 +488,12 @@ export const githubPullRequestMcpEvent = defineMcpEvent({
   revision: 1,
   nextSteps: GITHUB_PULL_REQUEST_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_PULL_REQUEST_KINDS],
+  filters: [
+    { argument: "repo", fields: ["repo"], normalize: ["lowercase"], required: true },
+    { argument: "pullNumber", fields: ["pullNumber"] },
+    { argument: "events", fields: ["event"] },
+    { argument: "actions", fields: ["action"], aliases: { merged: ["closed"] } },
+  ],
   definition: GITHUB_PULL_REQUEST_EVENT_DEFINITION,
   parseArguments: parseGitHubPullRequestArguments,
   normalize: githubPullRequestEventFrom,

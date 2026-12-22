@@ -1,4 +1,5 @@
 import {
+  boundedMcpEventDetail,
   defineMcpEvent,
   eventHash,
   type McpEventOccurrence,
@@ -146,7 +147,7 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
   )
     return null;
   const pageId = notionId(input.record.id);
-  if (!pageId || !input.connectionId.trim()) return null;
+  if (!pageId || !input.connectionId.trim() || input.connectionId.trim().length > 256) return null;
   const parent = object(input.record.parent);
   const databaseId =
     notionId(input.record.database_id) ?? notionId(parent?.database_id);
@@ -191,12 +192,6 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
   };
   const content =
     typeof input.record.content === "string" ? input.record.content : null;
-  const bytes =
-    content === null
-      ? null
-      : new TextEncoder().encode(content.replaceAll("\u0000", "\ufffd"));
-  const contentTruncated =
-    bytes !== null && bytes.byteLength > NOTION_PAGE_CONTENT_MAX_BYTES;
   // Keep a bounded page snapshot, not arbitrary people/relation/rollup fields.
   const snapshot: Record<string, unknown> = {
     id: pageId,
@@ -226,26 +221,22 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
             ]),
         )
       : null,
-    content: bytes
-      ? new TextDecoder().decode(
-          bytes.subarray(0, NOTION_PAGE_CONTENT_MAX_BYTES),
-          { stream: contentTruncated },
-        )
-      : null,
-    truncated: input.record.truncated === true || contentTruncated || Array.from(title).length > 2000,
+    content: content === null ? null : wellFormed(content),
+    truncated: input.record.truncated === true || Array.from(title).length > 2000,
     archived: input.record.archived === true,
     in_trash: input.record.in_trash === true,
   };
+  const detail = boundedMcpEventDetail(snapshot.content as string | null, (content, truncated) => ({
+    ...data,
+    record: { ...snapshot, content, truncated: snapshot.truncated === true || truncated },
+    deliveryId: text(input.deliveryId),
+    sourceTimestamped: !Number.isNaN(occurredAt.getTime()),
+  }));
   return {
     sourceId: `notion:${(await eventHash(JSON.stringify([input.workspaceId, input.connectionId.trim(), identity]))).slice(0, 40)}`,
     occurredAt: Number.isNaN(occurredAt.getTime()) ? null : occurredAt,
     data,
-    detail: {
-      ...data,
-      record: snapshot,
-      deliveryId: text(input.deliveryId),
-      sourceTimestamped: !Number.isNaN(occurredAt.getTime()),
-    },
+    detail,
   };
 }
 export function matchesNotionPageUpdatedFilter(
@@ -273,9 +264,14 @@ function notionSummary(value: unknown): string {
 /** payload is the fetched Notion page; detail keeps a bounded snapshot. */
 const notionPageUpdatedBase = defineMcpEvent({
   providerId: "notion",
-  revision: 1,
+  revision: 3,
   nextSteps: NOTION_PAGE_UPDATED_NEXT_STEPS,
   sourceWebhookTypes: ["page.created", "page.content_updated", "page.properties_updated", "page.moved", "page.undeleted"],
+  filters: [
+    { argument: "page", fields: ["pageId"] },
+    { argument: "database", fields: ["databaseId"] },
+    { argument: "connectionId", fields: ["connectionId"] },
+  ],
   definition: NOTION_PAGE_UPDATED_EVENT_DEFINITION,
   parseArguments: parseNotionPageUpdatedArguments,
   matches: matchesNotionPageUpdatedFilter,

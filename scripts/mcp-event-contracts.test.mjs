@@ -25,6 +25,8 @@ for (const packageName of packages) {
       assert.equal(metadata.revision, declaration.revision);
       assert.equal(metadata.nextSteps, declaration.nextSteps);
       assert.deepEqual(metadata.sourceWebhookTypes, declaration.sourceWebhookTypes);
+      assert.deepEqual(metadata.filters, declaration.filters);
+      assert.deepEqual(metadata.upgradable, declaration.upgradable);
       validator.compile(declaration.definition.inputSchema);
       validator.compile(declaration.definition.payloadSchema);
     }

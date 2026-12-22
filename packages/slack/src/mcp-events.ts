@@ -283,17 +283,9 @@ export function matchesSlackMessageCreatedFilter(
     args.connectionId !== data.connectionId
   )
     return false;
-  const wanted = channelKey(args.channel);
-  const resolvedId =
-    typeof args.channelId === "string" ? channelKey(args.channelId) : "";
+  const wanted = typeof args.channelId === "string" ? channelKey(args.channelId) : channelKey(args.channel);
   const id = typeof data.channel === "string" ? channelKey(data.channel) : "";
-  const name =
-    typeof data.channelName === "string" ? channelKey(data.channelName) : "";
-  return (
-    wanted === id ||
-    (resolvedId !== "" && resolvedId === id) ||
-    (name !== "" && wanted === name)
-  );
+  return wanted !== "" && wanted === id;
 }
 
 export const SLACK_MESSAGE_CREATED_NEXT_STEPS =
@@ -303,10 +295,16 @@ export const SLACK_MESSAGE_CREATED_NEXT_STEPS =
 export const slackMessageCreatedMcpEvent = Object.assign(
   defineMcpEvent({
     providerId: "slack",
-    revision: 1,
+    revision: 2,
     nextSteps: SLACK_MESSAGE_CREATED_NEXT_STEPS,
+    upgradable: ["mention"],
     sourceWebhookTypes: ["message.created", "app.mention", "app_mention"],
-    definition: SLACK_MESSAGE_CREATED_EVENT_DEFINITION,
+    filters: [
+      { argument: "channel", resolved: "channelId", fields: ["channel"], normalize: ["trim", "strip-hash", "lowercase"], required: true },
+      { argument: "mention", fields: ["mention"] },
+      { argument: "connectionId", fields: ["connectionId"] },
+    ],
+  definition: SLACK_MESSAGE_CREATED_EVENT_DEFINITION,
     parseArguments: parseSlackMessageCreatedArguments,
     normalize: (input) =>
       slackMessageCreatedEventFrom({ ...input, record: input.payload }),

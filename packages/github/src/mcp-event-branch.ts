@@ -287,6 +287,12 @@ export const githubBranchMcpEvent = defineMcpEvent({
   revision: 1,
   nextSteps: GITHUB_BRANCH_NEXT_STEPS,
   sourceWebhookTypes: ["push"],
+  filters: [
+    { argument: "repo", fields: ["repo"], normalize: ["lowercase"], required: true },
+    { argument: "branch", fields: ["branch"] },
+    { argument: "branchPrefix", fields: ["branch"], match: "prefix" },
+    { argument: "actions", fields: ["action"], default: ["created"] },
+  ],
   definition: GITHUB_BRANCH_EVENT_DEFINITION,
   parseArguments: parseGitHubBranchArguments,
   matches: matchesGitHubBranchFilter,

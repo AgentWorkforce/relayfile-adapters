@@ -43,7 +43,8 @@ test("Slack golden payload, schemas, filters and separate detail", async () => {
   });
   assert.ok(ajv.compile(event.definition.payloadSchema)(wake));
   assert.equal(event.detail(occurrence).text, payload.text);
-  assert.ok(event.matches(args, occurrence.data));
+  assert.equal(event.matches(args, occurrence.data), false);
+  assert.ok(event.matches({ ...args, channelId: "C123" }, occurrence.data));
   assert.equal(event.matches({ channel: "other" }, occurrence.data), false);
   assert.ok(
     matchesSlackMessageCreatedFilter(

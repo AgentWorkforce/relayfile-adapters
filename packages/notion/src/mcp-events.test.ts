@@ -213,10 +213,8 @@ test("Notion bounded snapshots omit arbitrary properties and preserve valid text
   });
   assert.ok(occurrence);
   const snapshot = event.detail(occurrence).record as Record<string, unknown>;
-  assert.equal(
-    new TextEncoder().encode(String(snapshot.content)).byteLength,
-    NOTION_PAGE_CONTENT_MAX_BYTES,
-  );
+  assert.ok(new TextEncoder().encode(String(snapshot.content)).byteLength < NOTION_PAGE_CONTENT_MAX_BYTES);
+  assert.ok(new TextEncoder().encode(JSON.stringify(event.detail(occurrence))).byteLength <= 65536);
   assert.equal(snapshot.truncated, true);
   assert.equal(snapshot.properties, undefined);
   assert.ok(Array.from(String(snapshot.title)).length <= 2000);
@@ -274,5 +272,50 @@ test("Notion title-only truncation reports incomplete detail at the code-point b
     assert.equal(Array.from(String(snapshot.title)).length, 2000);
     assert.equal(snapshot.content, "short");
     assert.equal(snapshot.truncated, length > 2000);
+  }
+});
+
+
+test("Notion whole-detail budget counts Unicode metadata and JSON escaping", async () => {
+  for (const content of ['"\n\\'.repeat(30000), '😀'.repeat(20000)]) {
+    const occurrence = await event.normalize({ ...input, deliveryId: "d".repeat(1000), payload: {
+      ...record, title: "😀".repeat(2100), url: "https://notion.so/" + "a".repeat(3000), content,
+    } });
+    assert.ok(occurrence);
+    const detail = event.detail(occurrence);
+    const snapshot = detail.record as Record<string, unknown>;
+    assert.ok(new TextEncoder().encode(JSON.stringify(detail)).byteLength <= 65536);
+    assert.equal(snapshot.truncated, true);
+    assert.ok(content.startsWith(String(snapshot.content)));
+    assert.equal(new TextDecoder().decode(new TextEncoder().encode(String(snapshot.content))), snapshot.content);
+    assert.equal(String(detail.deliveryId).length, 1000);
+  }
+});
+
+test("Notion detail preserves identities, URL and selectors on both sides of the byte boundary", async () => {
+  const url = `https://www.notion.so/${"u".repeat(900)}`;
+  const metadata = { ...input, deliveryId: "d".repeat(1000), payload: {
+    ...record, url, content: "", parent: { database_id: databaseId },
+  } };
+  const empty = await event.normalize(metadata);
+  assert.ok(empty);
+  const exact = "x".repeat(65536 - new TextEncoder().encode(JSON.stringify(empty.detail)).byteLength);
+  for (const content of [exact, `${exact}😀`]) {
+    const occurrence = await event.normalize({ ...metadata, payload: { ...metadata.payload, content } });
+    assert.ok(occurrence);
+    const detail = occurrence.detail;
+    const snapshot = detail.record as Record<string, unknown>;
+    assert.ok(new TextEncoder().encode(JSON.stringify(detail)).byteLength <= 65536);
+    for (const [key, value] of Object.entries(occurrence.data)) assert.deepEqual(detail[key], value, key);
+    assert.equal(detail.pageId, pageId);
+    assert.equal(snapshot.id, pageId);
+    assert.equal(detail.databaseId, databaseId);
+    assert.equal(snapshot.database_id, databaseId);
+    assert.equal(detail.url, url);
+    assert.equal(snapshot.url, url);
+    assert.equal(detail.deliveryId, metadata.deliveryId);
+    assert.equal(snapshot.truncated, content !== exact);
+    assert.equal(snapshot.content, exact);
+    assert.doesNotMatch(String(snapshot.content), /[\uD800-\uDFFF]/u);
   }
 });

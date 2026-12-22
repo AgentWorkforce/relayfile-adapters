@@ -1,3 +1,4 @@
+import { MCP_EVENT_SUMMARY_MAX_CHARS } from "./limits.js";
 /** Runtime-neutral MCP event contract. No transport, database or mount access. */
 export type McpEventRecord = Record<string, unknown>;
 export interface McpEventInput {
@@ -25,6 +26,17 @@ export interface McpEventDefinition {
   inputSchema: Readonly<McpEventRecord>;
   payloadSchema: Readonly<McpEventRecord>;
 }
+export interface McpEventFilterRule {
+  argument: string;
+  resolved?: string;
+  fields: readonly string[];
+  match?: "equals" | "prefix";
+  mode?: "any";
+  normalize?: readonly ("trim" | "strip-hash" | "lowercase")[];
+  required?: true;
+  default?: readonly (string | number | boolean)[];
+  aliases?: Readonly<Record<string, readonly string[]>>;
+}
 export interface McpEventDeclaration {
   providerId: string;
   /** Increment when implementation semantics change without a schema change. */
@@ -33,6 +45,9 @@ export interface McpEventDeclaration {
   nextSteps: string;
   /** Provider webhook families or adapter-normalized source event names. */
   sourceWebhookTypes: readonly string[];
+  filters: readonly McpEventFilterRule[];
+  /** Boolean fields that a repeated sourceId may raise only from false to true. */
+  upgradable?: readonly string[];
   definition: McpEventDefinition;
   parseArguments(raw: McpEventRecord): McpEventRecord;
   normalize(input: McpEventInput): Promise<McpEventOccurrence | null>;
@@ -49,6 +64,9 @@ export interface McpEventCatalogEntry {
   packageName: string;
   nextSteps: string;
   sourceWebhookTypes: readonly string[];
+  filters: readonly McpEventFilterRule[];
+  /** Boolean fields that a repeated sourceId may raise only from false to true. */
+  upgradable?: readonly string[];
   definition: McpEventDefinition;
 }
 export function defineMcpEvent(
@@ -71,7 +89,7 @@ export function defineMcpEvent(
 }
 export function shortSummary(value: string): string {
   const flat = value.replace(/\s+/g, " ").trim();
-  return truncateEventText(flat, 200);
+  return truncateEventText(flat, MCP_EVENT_SUMMARY_MAX_CHARS);
 }
 /** Deterministic JSON for JSON-compatible provider payloads. */
 export function canonicalEventJson(value: unknown): string {

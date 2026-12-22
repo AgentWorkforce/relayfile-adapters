@@ -1,12 +1,16 @@
 import {
   canonicalEventJson,
+  matchesMcpEventFilters,
+  type McpEventFilterRule,
   type McpEventDefinition,
   type McpEventRecord,
 } from "@relayfile/adapter-core/mcp-events";
-import { MCP_EVENT_CATALOG, MCP_EVENT_CATALOG_VERSION } from "./catalog.generated.js";
+import { MCP_EVENT_CATALOG, MCP_EVENT_CATALOG_VERSION, EVENT_LIMITS, MCP_EVENT_SUMMARY_MAX_CHARS } from "./catalog.generated.js";
 import { MCP_EVENT_DECLARATIONS } from "./registry.generated.js";
 
-export { MCP_EVENT_CATALOG_VERSION };
+export { MCP_EVENT_CATALOG_VERSION, EVENT_LIMITS, MCP_EVENT_SUMMARY_MAX_CHARS };
+export { matchesMcpEventFilters, exceededMcpEventFieldLimit, exceededMcpEventDetailLimit, boundedMcpEventDetail } from "@relayfile/adapter-core/mcp-events";
+export type { McpEventFilterRule, McpEventFieldValue, McpEventFields } from "@relayfile/adapter-core/mcp-events";
 export type { McpEventInput, McpEventOccurrence, McpEventRecord } from "@relayfile/adapter-core/mcp-events";
 
 export type RegisteredMcpEventDeclaration = (typeof MCP_EVENT_DECLARATIONS)[number];
@@ -17,6 +21,8 @@ export interface McpEventRegistryEntry extends McpEventDefinition {
   readonly packageName: string;
   readonly nextSteps: string;
   readonly sourceWebhookTypes: readonly string[];
+  readonly filters: readonly McpEventFilterRule[];
+  readonly upgradable?: readonly string[];
   /** The original provider parser: canonical subscription arguments stay stable. */
   parseFilters(input: McpEventRecord): McpEventRecord;
   matches(filters: McpEventRecord, fields: McpEventRecord): boolean;
@@ -30,10 +36,12 @@ for (const declaration of MCP_EVENT_DECLARATIONS) {
   if (!metadata || canonicalEventJson({
     providerId: declaration.providerId, revision: declaration.revision,
     nextSteps: declaration.nextSteps, sourceWebhookTypes: declaration.sourceWebhookTypes,
+    filters: declaration.filters, upgradable: declaration.upgradable,
     definition: declaration.definition,
   }) !== canonicalEventJson({
     providerId: metadata.providerId, revision: metadata.revision,
     nextSteps: metadata.nextSteps, sourceWebhookTypes: metadata.sourceWebhookTypes,
+    filters: metadata.filters, upgradable: "upgradable" in metadata ? metadata.upgradable : undefined,
     definition: metadata.definition,
   })) throw new Error(`MCP dependency does not match registry snapshot: ${declaration.definition.name}`);
 }
@@ -45,8 +53,10 @@ const entries: readonly McpEventRegistryEntry[] = Object.freeze(
     packageName: packagesByName.get(declaration.definition.name) ?? "",
     nextSteps: declaration.nextSteps,
     sourceWebhookTypes: Object.freeze([...declaration.sourceWebhookTypes]),
+    filters: declaration.filters,
+    ...(declaration.upgradable !== undefined ? { upgradable: Object.freeze([...declaration.upgradable]) } : {}),
     parseFilters: declaration.parseArguments,
-    matches: declaration.matches,
+    matches: (filters: McpEventRecord, fields: McpEventRecord) => matchesMcpEventFilters({ filters: declaration.filters }, filters, fields),
     declaration,
   })).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 );
@@ -62,5 +72,5 @@ export const MCP_EVENT_REGISTRY = Object.freeze({
   list: (): readonly McpEventRegistryEntry[] => entries,
   get: (eventName: string): McpEventRegistryEntry | undefined => byName.get(eventName),
   /** JSON-compatible discovery envelope: version and provider metadata together. */
-  envelope: () => ({ catalogVersion: MCP_EVENT_CATALOG_VERSION, events: discovery }),
+  envelope: () => ({ catalogVersion: MCP_EVENT_CATALOG_VERSION, events: discovery, limits: EVENT_LIMITS, summaryMaxChars: MCP_EVENT_SUMMARY_MAX_CHARS }),
 });

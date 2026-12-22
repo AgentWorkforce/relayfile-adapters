@@ -7,7 +7,8 @@ Node imports, transport/database dependencies or Relayfile mount requirement.
 
 Each declaration owns a short discovery definition (description at most 400 characters) (`name`, `description`,
 `delivery`, subscription `inputSchema`, thin wake `payloadSchema`), a semantic
-`revision`, `nextSteps` text, `sourceWebhookTypes`, an argument parser, a filter matcher, webhook/record normalization,
+`revision`, `nextSteps` text, `sourceWebhookTypes`, data `filters`, optional boolean
+`upgradable` field names, an argument parser, a filter matcher, webhook/record normalization,
 a summary bounded to 200 characters, stable source ID, and full detail record.
 Normalization is asynchronous so dedupe hashing can use Web Crypto in Workers
 and Node. Provider-specific typed helpers may also be exported by the adapter.
@@ -65,11 +66,14 @@ if (occurrence && entry.matches(filters, occurrence.data)) {
 `list()` returns all executable entries in deterministic name order; `get(name)`
 returns an entry or `undefined`. Each exposes `name`, short `description`, schemas,
 `delivery`, provider/package ownership, revision, `nextSteps`, `sourceWebhookTypes`,
-`parseFilters`, `matches`, and the complete executable `declaration`. The parser
-and matcher are the original provider functions, preserving existing canonical
-filters and subscription IDs. `catalogVersion` and the exported
+`filters`, optional `upgradable`,
+`parseFilters`, `matches`, and the complete executable `declaration`. The parser is the original provider function, preserving existing canonical
+filters and subscription IDs. Registry matching evaluates the shared data rules;
+`declaration.matches` retains the provider reference matcher for agreement tests
+and custom cases that data cannot express. `catalogVersion` and the exported
 `MCP_EVENT_CATALOG_VERSION` identify the aggregate's own generated snapshot. The snapshot is generated alongside core metadata; a later core metadata update cannot silently relabel or invalidate an older registry.
-`envelope()` returns JSON-compatible flattened discovery entries with that version.
+`envelope()` returns JSON-compatible flattened discovery entries, shared limits
+and the summary bound with that version.
 
 `sourceWebhookTypes` names the provider families (GitHub, with an optional action
 suffix on ingress) or adapter-normalized event names (Slack/Notion). Hosts still
@@ -88,6 +92,11 @@ bumps and publishes its provider dependencies first. A package that is not ready
 its first release can be held in `FIRST_RELEASE_HOLDS` in
 `scripts/resolve-publish-targets.mjs`: `all`, `missing` and group aliases skip it, and
 naming it is refused. Remove a hold only in the PR carrying owner publish approval.
+For `package: missing` with a version bump, missing packages select their complete
+internal dependency set just as an explicit package name does. The workflow bumps,
+packs and publishes dependencies before their consumer. `version: none` continues
+to skip already-published versions; the artifact check still refuses an incomplete
+registry release set.
 
 The aggregate requires Node 22 or newer (matching core); its runtime also bundles
 for Workers. Its dependency versions form a tested release set. The publish
@@ -184,3 +193,80 @@ subscription storage. ID-only clients can use `parseArguments` directly, and a
 resolution callback can return known IDs from an authorized cache. `channelId` is a server-owned
 field on resolved arguments and is intentionally rejected in public input.
 This preserves name subscriptions even when an incoming event has no channelName.
+
+
+## Matching rules and event envelope bounds
+
+`MCP_EVENT_CATALOG` from core and the aggregate entries carry the same filter
+rules. Each names an `argument` and one or more event `fields`; all rules must
+pass, and any referenced field may satisfy its rule. `match` is `equals` or
+`prefix`; `mode: "any"` is the list mode. Ordered normalization steps are `trim`,
+`strip-hash`, `lowercase`. `required` rejects a missing selector; `default` supplies
+one (branch actions default to created). Directional `aliases` let merged PRs
+also match closed. `resolved` selects an internal stored value such as Slack
+`channelId`. Unknown stored argument keys match nothing; comparison is strict,
+so a number is different from a string. Empty strings/lists match nothing.
+
+Call the canonical parser before storage or matching. Selector validity, mutual
+exclusion and requirements such as Notion page-or-database remain parser duties.
+`matchesMcpEventFilters({ filters }, args, fields)` evaluates the data; an optional
+`matches` function in that entry is the escape hatch for a non-expressible case.
+The provider reference matchers and shared rules are tested on common fixtures.
+Slack matches only the native channel field against a stored/resolved ID;
+`channelName` is display metadata and never an alternate matching field.
+
+`upgradable: ["mention"]` marks Slack's boolean field as eligible for a monotonic
+false-to-true merge on a repeated `sourceId`. Hosts retain all other immutable
+fields and only enqueue subscriptions newly matched by that upgrade. No other
+field is currently upgradable.
+
+Both imports export `EVENT_LIMITS` with these exact UTF-8 limits:
+
+| Property | Limit |
+| --- | ---: |
+| `fieldKeys` | 32 |
+| `fieldsBytes` | 8192 |
+| `stringBytes` | 1024 |
+| `listItems` | 64 |
+| `listItemBytes` | 256 |
+| `detailBytes` | 65536 |
+
+Fields may contain strings, finite numbers, booleans, null, or flat string lists.
+The fields/detail byte limits measure serialized JSON. Matching fields are
+refused when oversized, never cut: cutting them could change matching.
+`exceededMcpEventFieldLimit` and `exceededMcpEventDetailLimit` return a reason or
+null. `MCP_EVENT_SUMMARY_MAX_CHARS` is 200, separate from the byte limits.
+For valid field shapes, size failures are checked in this order: key count,
+scalar strings, list counts, list items, serialized fields. This preserves the
+host's public limit reason when several bounds fail. Hosts must retain envelope
+schema validation before this helper so invalid types remain validation errors
+(400), rather than size errors (413).
+Notion's selected record fits the entire detail budget, including metadata and
+JSON escaping, and marks any shortened record as truncated. The core
+`boundedMcpEventDetail(text, render)` helper owns the whole-detail byte check and
+code-point prefix search. A renderer keeps immutable metadata and marks a
+selected snapshot; it may omit raw entity/change objects, but must never drop or
+shorten normalized IDs, URLs or matching fields. The helper rejects metadata
+that cannot fit with empty text rather than silently changing it. Other bounded
+provider declarations use this same helper.
+
+For Notion, these keys survive both sides of the bound:
+
+| Location | Metadata retained |
+| --- | --- |
+| Detail root | `pageId`, `databaseId`, `connectionId`, `url`, `eventType`, `summary`, full `deliveryId`, `sourceTimestamped` |
+| Selected `record` | `id`, `title`, `url`, `database_id`, `last_edited_time`, selected `parent`, `archived`, `in_trash`, `truncated`; `content` is the only field shortened by the whole-detail bound |
+
+All root wake/filter values are copied unchanged from normalized `data`; selected
+page metadata keeps its documented provider normalization. In particular the
+whole-detail bound never shortens the normalized page ID, URL or selectors.
+Relative to Cloud
+#7195 at reviewed head `09ff8d0d`, comparison tests explicitly permit the existing
+title-only truncation flag difference (tracked by Cloud #7194) and the new
+whole-detail budget; filter values, wake data and source identity agree.
+
+The provider event envelope may carry optional `providerAccountId`: the GitHub
+installation ID, Slack team ID or Notion workspace ID. `sourceId` is opaque;
+compare it for dedupe within the authorized workspace/provider/account scope,
+without parsing a prefix or reconstructing it from a file path. Hosts still own
+authorization, immutable-event persistence, replay and delivery.
