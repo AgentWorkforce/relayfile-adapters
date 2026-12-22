@@ -4,6 +4,8 @@ export interface McpEventInput {
   workspaceId: string;
   connectionId?: string | null;
   eventType: string;
+  /** Optional upstream occurrence time for record-based ingress. */
+  timestamp?: string | null;
   /** Provider webhook payload, or the adapter-normalized record for record ingress. */
   payload: McpEventRecord;
   deliveryId?: string | null;

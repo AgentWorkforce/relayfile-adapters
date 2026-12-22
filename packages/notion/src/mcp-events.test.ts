@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import { notionPageUpdatedMcpEvent as event, notionId } from "./mcp-events.js";
+const pageId = "0123456789abcdef0123456789abcdef";
+const databaseId = "1123456789abcdef0123456789abcdef";
+const record = {
+  id: pageId,
+  title: "Launch plan",
+  last_edited_time: "2026-12-01T00:00:00Z",
+  content: "Full fetched page content",
+};
+const input = {
+  workspaceId: "w",
+  connectionId: "notion-a",
+  eventType: "page.content_updated",
+  payload: record,
+};
+test("Notion golden payload, schemas and fetched-page detail match Cloud", async () => {
+  const args = event.parseArguments({
+    page: `https://www.notion.so/Launch-${pageId}?view=1`,
+    connectionId: "notion-a",
+  });
+  assert.deepEqual(args, { page: pageId, connectionId: "notion-a" });
+  const occurrence = await event.normalize(input);
+  assert.ok(occurrence);
+  assert.deepEqual(event.payload(occurrence, "events-agent"), {
+    pageId,
+    databaseId: null,
+    connectionId: "notion-a",
+    url: null,
+    eventType: "page.content_updated",
+    agent: "events-agent",
+    summary: "Updated: Launch plan",
+  });
+  const ajv = new Ajv2020({ strict: false });
+  assert.ok(ajv.compile(event.definition.inputSchema)(args));
+  assert.ok(
+    ajv.compile(event.definition.payloadSchema)(
+      event.payload(occurrence, "events-agent"),
+    ),
+  );
+  assert.deepEqual(event.detail(occurrence).record, record);
+  assert.equal(event.detail(occurrence).sourceTimestamped, true);
+  assert.equal(
+    occurrence.occurredAt?.toISOString(),
+    "2026-12-01T00:00:00.000Z",
+  );
+  assert.ok(event.matches(args, occurrence.data));
+  assert.equal(
+    event.matches({ ...args, connectionId: "other" }, occurrence.data),
+    false,
+  );
+});
+test("Notion UUID/URL canonicalization, AND filters and invalid inputs", async () => {
+  assert.equal(notionId("01234567-89ab-cdef-0123-456789abcdef"), pageId);
+  assert.equal(
+    notionId(`https://team.notion.site/Launch-${pageId}`, true),
+    pageId,
+  );
+  assert.equal(notionId(`https://notion.so.evil.test/${pageId}`, true), null);
+  for (const args of [
+    {},
+    { page: "bad" },
+    { page: `https://example.com/${pageId}` },
+    { database: "bad" },
+    { page: pageId, unknown: true },
+  ])
+    assert.throws(() => event.parseArguments(args));
+  const args = event.parseArguments({ page: pageId, database: databaseId });
+  const occurrence = await event.normalize({
+    ...input,
+    payload: { ...record, parent: { database_id: databaseId } },
+  });
+  assert.ok(occurrence);
+  assert.ok(event.matches(args, occurrence.data));
+  assert.equal(
+    event.matches({ ...args, page: databaseId }, occurrence.data),
+    false,
+  );
+  assert.equal(
+    event.matches({ ...args, database: pageId }, occurrence.data),
+    false,
+  );
+});
+test("Notion stable source identity preserves Cloud parity and connection/workspace isolation", async () => {
+  const occurrence = await event.normalize(input);
+  assert.ok(occurrence);
+  const identity = `${pageId}:page.content_updated:2026-12-01T00:00:00Z`;
+  const hash = createHash("sha256")
+    .update(JSON.stringify(["w", "notion-a", identity]))
+    .digest("hex")
+    .slice(0, 40);
+  assert.equal(occurrence.sourceId, `notion:${hash}`);
+  assert.equal((await event.normalize(input))?.sourceId, occurrence.sourceId);
+  assert.notEqual(
+    (await event.normalize({ ...input, connectionId: "notion-b" }))?.sourceId,
+    occurrence.sourceId,
+  );
+  assert.notEqual(
+    (await event.normalize({ ...input, workspaceId: "other" }))?.sourceId,
+    occurrence.sourceId,
+  );
+  assert.equal(
+    await event.normalize({ ...input, payload: { id: pageId } }),
+    null,
+  );
+  assert.equal(
+    await event.normalize({ ...input, eventType: "page.deleted" }),
+    null,
+  );
+  assert.equal(
+    await event.normalize({ ...input, connectionId: undefined }),
+    null,
+  );
+  assert.equal(
+    await event.normalize({ ...input, payload: { id: "invalid" } }),
+    null,
+  );
+  assert.ok(
+    await event.normalize({
+      ...input,
+      payload: { id: pageId },
+      timestamp: "2026-12-01T00:00:00Z",
+    }),
+  );
+});
+test("Notion title summary preserves emoji boundaries and distinguishes created pages", async () => {
+  const occurrence = await event.normalize({
+    ...input,
+    payload: { ...record, title: "x".repeat(189) + "😀tail" },
+  });
+  assert.ok(occurrence);
+  const summary = event.summarize(occurrence);
+  assert.equal(
+    new TextDecoder().decode(new TextEncoder().encode(summary)),
+    summary,
+  );
+  assert.ok(summary.length <= 200);
+  const created = await event.normalize({
+    ...input,
+    eventType: "page.created",
+  });
+  assert.equal(created?.data.summary, "Created: Launch plan");
+});

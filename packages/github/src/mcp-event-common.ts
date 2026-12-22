@@ -1,0 +1,155 @@
+import {
+  eventHash,
+  canonicalEventJson,
+  shortSummary,
+  truncateEventText,
+} from "@relayfile/adapter-core/mcp-events";
+
+// Shared by the GitHub MCP Events (github.pull_request, github.issue and
+// github.branch): argument parsing and reading fields of a GitHub webhook.
+
+/** A GitHub webhook after Cloud's normalization (lib/integrations/github-relayfile.ts normalizeWebhook). */
+export type GitHubWebhookInput = {
+  workspaceId: string;
+  /** `<x-github-event>.<action>`, e.g. pull_request.opened; just the event when it has no action, e.g. push. */
+  eventType: string;
+  payload: Record<string, unknown>;
+  deliveryId?: string | null;
+};
+
+/** One webhook as an MCP Event, before it is addressed to an inbox. */
+export type GitHubEvent = {
+  sourceId: string;
+  occurredAt: Date | null;
+  /** The thin event payload, without `agent` (added per inbox). Subscription filters read it. */
+  data: Record<string, unknown> & { repo: string };
+  detail: Record<string, unknown>;
+};
+
+/** Refused subscription arguments; the message is shown to the subscriber. */
+export class GitHubEventArgumentError extends Error {}
+
+export const SUMMARY_CHARS = 200;
+/** Bodies kept in an event's detail; a longer one is cut, and GitHub holds the rest. */
+const BODY_CHARS = 16_000;
+export const REPO_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const ACTION_PATTERN = /^[a-z_]{1,40}$/;
+
+export function refuseUnknownArguments(
+  raw: Record<string, unknown>,
+  known: readonly string[],
+) {
+  const unknown = Object.keys(raw).filter((key) => !known.includes(key));
+  if (unknown.length)
+    throw new GitHubEventArgumentError(`Unknown argument: ${unknown[0]}.`);
+}
+
+/** The repo lowercased (GitHub names are case-insensitive), from owner/name or a github.com URL. */
+export function parseRepoArgument(value: unknown): string {
+  const repo =
+    typeof value === "string"
+      ? value
+          .trim()
+          .replace(/^https:\/\/github\.com\//i, "")
+          .replace(/\/+$/, "")
+      : "";
+  if (!REPO_PATTERN.test(repo))
+    throw new GitHubEventArgumentError(
+      "arguments.repo must be a repository as owner/name.",
+    );
+  return repo.toLowerCase();
+}
+
+/** An issue or pull request number, also accepted as a numeric string. Undefined when omitted. */
+export function parseNumberArgument(
+  value: unknown,
+  name: string,
+): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  const number =
+    typeof value === "string" && /^\d{1,10}$/.test(value.trim())
+      ? Number(value.trim())
+      : value;
+  if (
+    typeof number !== "number" ||
+    !Number.isSafeInteger(number) ||
+    number < 1
+  ) {
+    throw new GitHubEventArgumentError(
+      `arguments.${name} must be a positive integer.`,
+    );
+  }
+  return number;
+}
+
+/** GitHub action names, lowercased, deduplicated and sorted. Undefined when omitted. */
+export function parseActionsArgument(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (
+    !Array.isArray(value) ||
+    !value.length ||
+    value.length > 20 ||
+    value.some(
+      (action) =>
+        typeof action !== "string" ||
+        !ACTION_PATTERN.test(action.trim().toLowerCase()),
+    )
+  ) {
+    throw new GitHubEventArgumentError(
+      "arguments.actions must be a non-empty list of GitHub action names.",
+    );
+  }
+  return [
+    ...new Set(
+      (value as string[]).map((action) => action.trim().toLowerCase()),
+    ),
+  ].sort();
+}
+
+/** At most `limit` characters. Never cuts an emoji in half: Postgres refuses a lone surrogate in jsonb. */
+export const truncate = truncateEventText;
+
+export const record = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+export const text = (value: unknown): string | null =>
+  typeof value === "string" ? value : null;
+export const integer = (value: unknown): number | null =>
+  typeof value === "number" && Number.isSafeInteger(value) ? value : null;
+export const id = (value: unknown): string | number | null =>
+  typeof value === "string" || integer(value) !== null
+    ? (value as string | number)
+    : null;
+export const body = (value: unknown): string | null =>
+  typeof value === "string" ? truncate(value, BODY_CHARS) : null;
+export const login = (value: unknown) => text(record(value)?.login);
+
+/** The webhook's repository as owner/name, or null when it has no usable one. */
+export function repoOf(payload: Record<string, unknown>): string | null {
+  const repo = text(record(payload.repository)?.full_name);
+  return repo && REPO_PATTERN.test(repo) ? repo : null;
+}
+
+export const summarize = shortSummary;
+
+export function timestamp(...values: unknown[]): Date | null {
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const at = new Date(value);
+    if (!Number.isNaN(at.getTime())) return at;
+  }
+  return null;
+}
+
+/**
+ * The GitHub delivery id, so the Nango forward and the direct route dedupe one
+ * delivery. Without one, the whole payload is the key: distinct deliveries
+ * (two labels added in one second) differ somewhere, and the same delivery
+ * through both ingress paths hashes the same.
+ */
+export async function sourceIdOf(input: GitHubWebhookInput): Promise<string> {
+  return input.deliveryId?.trim()
+    ? `github:${input.deliveryId.trim()}`
+    : `github:${(await eventHash(canonicalEventJson([input.eventType, input.payload]))).slice(0, 40)}`;
+}

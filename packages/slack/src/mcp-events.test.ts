@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { Ajv2020 as Ajv } from "ajv/dist/2020.js";
+import {
+  slackMessageCreatedMcpEvent as event,
+  parseSlackMessageCreatedArguments,
+  matchesSlackMessageCreatedFilter,
+} from "./mcp-events.js";
+const payload = {
+  channel: "C123",
+  channelName: "product-updates",
+  ts: "1780648879.968049",
+  text: "A launch update",
+  user: "U234",
+  _webhook: { eventType: "message.created" },
+};
+const input = {
+  workspaceId: "w",
+  connectionId: "install-1",
+  eventType: "message.created",
+  payload,
+};
+test("Slack golden payload, schemas, filters and separate detail", async () => {
+  const ajv = new Ajv({ strict: false });
+  const args = event.parseArguments({ channel: "#Product-Updates" });
+  assert.deepEqual(args, { channel: "product-updates" });
+  assert.ok(ajv.compile(event.definition.inputSchema)(args));
+  const occurrence = await event.normalize(input);
+  assert.ok(occurrence);
+  const wake = event.payload(occurrence, "inbox");
+  assert.deepEqual(wake, {
+    channel: "C123",
+    channelName: "product-updates",
+    messageId: payload.ts,
+    mention: false,
+    connectionId: "install-1",
+    threadId: null,
+    from: "U234",
+    summary: "A launch update",
+    agent: "inbox",
+  });
+  assert.ok(ajv.compile(event.definition.payloadSchema)(wake));
+  assert.equal(event.detail(occurrence).text, payload.text);
+  assert.ok(event.matches(args, occurrence.data));
+  assert.equal(event.matches({ channel: "other" }, occurrence.data), false);
+  assert.ok(
+    matchesSlackMessageCreatedFilter(
+      { channel: "old-name", channelId: "C123" },
+      { channel: "C123" },
+    ),
+  );
+  for (const args of [{ channel: "#" }, { channel: "C123", team: "T1" }])
+    assert.throws(() => parseSlackMessageCreatedArguments(args));
+});
+test("Slack stable installation/channel/timestamp identity dedupes retry and app mention", async () => {
+  const first = await event.normalize(input);
+  assert.ok(first);
+  const expected = createHash("sha256")
+    .update(`install-1:C123:${payload.ts}`)
+    .digest("hex")
+    .slice(0, 40);
+  assert.equal(event.sourceId(first), `slack:${expected}`);
+  assert.equal(
+    (await event.normalize({ ...input, deliveryId: "retry" }))?.sourceId,
+    first.sourceId,
+  );
+  assert.equal(
+    (
+      await event.normalize({
+        ...input,
+        payload: { ...payload, _webhook: { eventType: "app_mention" } },
+      })
+    )?.sourceId,
+    first.sourceId,
+  );
+  assert.notEqual(
+    (await event.normalize({ ...input, connectionId: "install-2" }))?.sourceId,
+    first.sourceId,
+  );
+  assert.equal(
+    await event.normalize({
+      ...input,
+      payload: { ...payload, _webhook: { eventType: "message.updated" } },
+    }),
+    null,
+  );
+  assert.equal(await event.normalize({ ...input, payload: {} }), null);
+  const long = await event.normalize({
+    ...input,
+    payload: { ...payload, text: "x".repeat(300) },
+  });
+  assert.ok(long);
+  assert.equal(event.summarize(long).length, 200);
+});
+
+test("Slack native mention and connection filters match independently", async () => {
+  const args = event.parseArguments({
+    channel: "C123",
+    mention: true,
+    connectionId: "install-1",
+  });
+  const plain = await event.normalize(input);
+  assert.ok(plain);
+  assert.equal(event.matches(args, plain.data), false);
+  for (const eventType of ["app_mention", "app.mention"]) {
+    const mention = await event.normalize({
+      ...input,
+      payload: { ...payload, _webhook: { eventType } },
+    });
+    assert.ok(mention);
+    assert.ok(event.matches(args, mention.data));
+    assert.equal(
+      event.matches({ ...args, connectionId: "other" }, mention.data),
+      false,
+    );
+  }
+  assert.deepEqual(event.parseArguments({ channel: "C123", mention: false }), {
+    channel: "c123",
+  });
+});
+
+test("Slack summary preserves emoji at the storage boundary", async () => {
+  const occurrence = await event.normalize({
+    ...input,
+    payload: { ...payload, text: "x".repeat(198) + "😀tail" },
+  });
+  assert.ok(occurrence);
+  assert.equal(event.summarize(occurrence), "x".repeat(198) + "…");
+});
+
+test("Slack mention evidence is native, never inferred from message text", async () => {
+  const occurrence = await event.normalize({
+    ...input,
+    payload: { ...payload, text: "<@APP> hello" },
+  });
+  assert.ok(occurrence);
+  assert.equal(occurrence.data.mention, false);
+  assert.equal(
+    event.matches(
+      event.parseArguments({ channel: "C123", mention: true }),
+      occurrence.data,
+    ),
+    false,
+  );
+});
