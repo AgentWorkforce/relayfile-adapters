@@ -16,7 +16,10 @@ permissions:
 jobs:
   build-and-test:
     name: Build & Test
-    runs-on: ubuntu-latest
+    # Runs on Blacksmith to stay out of the shared GitHub-hosted queue. Pull
+    # requests from forks stay on GitHub-hosted runners. If Blacksmith is down,
+    # set the repository variable CI_TEST_RUNNER to ubuntu-latest.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || vars.CI_TEST_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     steps:
       - uses: actions/checkout@v4
 
