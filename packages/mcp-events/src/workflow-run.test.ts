@@ -100,6 +100,23 @@ test("late attempt 1 after attempt 2 remains a separate immutable record, with n
   assert.match(declaration.nextSteps, /not proof of the current or latest/);
 });
 
+test("reported run head matches only that SHA, never another ref in dispatch inputs, title or PR associations", async () => {
+  const event = await normalizeWorkflowRun(fixture({
+    head_sha: sha, event: "workflow_dispatch", inputs: { ref: otherSha },
+    display_title: `Check commit ${otherSha}`, pull_requests: [pr(1)],
+  }, { inputs: { ref: otherSha } }));
+  assert.ok(event);
+  assert.equal(event.data.headSha, sha);
+  assert.equal((event.detail.run as McpEventRecord).headSha, sha);
+  const entry = MCP_EVENT_REGISTRY.get("github.workflow_run")!;
+  assert.equal(entry.matches(entry.parseFilters({ repo: "acme/api", headSha: sha }), event.data), true);
+  assert.equal(entry.matches(entry.parseFilters({ repo: "acme/api", headSha: otherSha }), event.data), false);
+  assert.equal((event.detail.pullRequests as McpEventRecord[])[0]!.headSha, otherSha);
+  for (const data of [event.data, event.detail, event.detail.run as McpEventRecord]) {
+    for (const key of ["checkedOutSha", "testedSha", "checkoutSha"]) assert.equal(Object.hasOwn(data, key), false);
+  }
+});
+
 test("two delivery IDs for one attempt are two occurrences with one work recordRef", async () => {
   const one = await normalizeWorkflowRun({ ...fixture(), deliveryId: " one " });
   const two = await normalizeWorkflowRun({ ...fixture(), deliveryId: "two" });
@@ -217,7 +234,7 @@ test("unknown head repository and branch stay absent, and missing associations p
   assert.equal(matchesWorkflowRun(parse({ repo: "acme/api" }), event.data), true);
 });
 
-test("no, one and multiple PR associations do not fan out or replace the tested SHA", async () => {
+test("no, one and multiple PR associations do not fan out or replace the run-reported head SHA", async () => {
   const foreign = { ...pr(9), url: "https://api.github.com/repos/other/api/pulls/9" };
   const malformed = { ...pr(10), url: "https://github.com@attacker.invalid/acme/api/pull/10" };
   const event = await normalizeWorkflowRun(fixture({ pull_requests: [pr(2), pr(1), pr(1), foreign, malformed] }));
@@ -318,6 +335,33 @@ test("association bounds retain 128 at the small-record boundary, then mark 129 
   assert.equal(below?.detail.truncated, undefined);
   assert.equal(above?.detail.associationsRetained, 128);
   assert.equal(above?.detail.truncated, true);
+});
+
+test("escaped raw dates cannot exhaust compact detail or defeat caller-time fallback", async () => {
+  const rawDate = "\0".repeat(4096);
+  for (const timestamp of [arrival, undefined]) {
+    const event = await normalizeWorkflowRun({ ...fixture({ created_at: rawDate, updated_at: rawDate, run_started_at: rawDate }), timestamp });
+    assert.ok(event);
+    assert.equal(event.occurredAt?.toISOString() ?? null, timestamp ? new Date(timestamp).toISOString() : null);
+    assert.equal(event.detail.occurredAtSource, timestamp ? "input.timestamp" : "unknown");
+    assert.equal(event.detail.sourceTimestamped, false);
+    assert.equal(event.detail.truncated, true);
+    const run = event.detail.run as McpEventRecord;
+    for (const key of ["createdAt", "updatedAt", "startedAt"]) {
+      assert.equal(run[key], null);
+      assert.equal(run[`${key}Valid`], false);
+    }
+    assert.equal(exceededMcpEventDetailLimit(event.detail), null);
+    assert.equal(MCP_EVENT_REGISTRY.get("github.workflow_run")!.projectFields(event.data, event).truncated, false);
+  }
+  const ordinary = await normalizeWorkflowRun(fixture({ pull_requests: Array.from({ length: 129 }, (_, i) => pr(i + 1, "文".repeat(255))) }));
+  assert.ok(ordinary);
+  assert.equal(ordinary.detail.truncated, true);
+  const run = ordinary.detail.run as McpEventRecord;
+  assert.equal(run.updatedAt, completed);
+  assert.equal(run.createdAt, "2026-12-20T10:00:00Z");
+  assert.equal(run.startedAt, "2026-12-22T17:00:00Z");
+  for (const key of ["createdAtValid", "updatedAtValid", "startedAtValid"]) assert.equal(run[key], true);
 });
 
 test("maximal matching values stay intact and a summary-only cut marks the root independently", async () => {

@@ -59,7 +59,7 @@ const occurrence = await entry.declaration.normalize(authorizedInput);
 if (occurrence && entry.matches(filters, occurrence.data)) {
   const { fields, recordRef, truncated } = entry.projectFields(occurrence.data, {
     ...occurrence,
-    recordRef: providerRecordRef, // Optional { id, url, path }; full URL stays in detail.
+    recordRef: occurrence.recordRef ?? providerRecordRef, // Host fallback only when the declaration has no work reference.
   });
   const detail = entry.declaration.detail(occurrence);
   const wake = entry.declaration.payload(occurrence, inboxName);
@@ -67,6 +67,11 @@ if (occurrence && entry.matches(filters, occurrence.data)) {
   // at the envelope root, never inside fields. Leave detail.truncated alone.
 }
 ```
+
+Pass the same occurrence to projection to retain its provider-owned work reference.
+A host reference is only a fallback when `occurrence.recordRef` is
+absent; never replace an attempt-specific reference with another occurrence's
+reference.
 
 `list()` returns all executable entries in deterministic name order; `get(name)`
 returns an entry or `undefined`. Each exposes `name`, short `description`, schemas,
@@ -204,6 +209,11 @@ parsing reuses the existing GitHub parser and case-insensitive comparison.
 omission matches every completed outcome. Other unknown arguments are refused.
 Selectors combine with AND; the conclusions list is any-of. Missing branch or
 head-repository metadata does not satisfy a corresponding selector.
+`headSha` is the head commit GitHub reports for the run in
+`workflow_run.head_sha`, not necessarily the commit a job checked out. Exact SHA
+matching, wake data, `detail.headSha` and `detail.run.headSha` all use that reported
+head unchanged. Dispatch inputs, display titles and PR associations never supply
+another value. Job checkout evidence is outside this webhook contract.
 
 Known conclusions are success, failure, neutral, cancelled, skipped, timed_out,
 action_required, stale and startup_failure. A missing or new conclusion becomes
@@ -232,7 +242,7 @@ reference to projection instead of deriving it from the delivery sourceId.
 
 One run produces one occurrence, even with multiple PR associations. Selected
 associations validate the base repo and any authoritative URL, retain independent
-head/base SHAs, deduplicate by repo/number and sort by number. A run's tested SHA
+head/base SHAs, deduplicate by repo/number and sort by number. A run's reported head SHA
 is never replaced by a PR's source SHA. An absent association is unknown, and a
 fork branch name alone proves no PR relationship. No PR lookup or fanout is
 performed. Raw PR/repository objects, commit messages/emails, job/step output,
@@ -247,9 +257,12 @@ URLs or a compatible `full_name`. A supplied URL is authoritative: invalid URLs
 and conflicting names cannot become repository evidence. Unknown head names stay
 null with `headRepoUnavailableReason`, while a valid repository ID is retained.
 
-Detail keeps the run/repository/workflow IDs, attempt, full tested SHA, normalized
+Detail keeps the run/repository/workflow IDs, attempt, full run-reported head SHA, normalized
 selectors, constructed attempt URL, work reference, source/delivery identity,
-time provenance and retained original date fields. Optional workflow name/path,
+time provenance and retained original date fields. Under compaction, optional raw
+dates whose serialized size exceeds their display budget become null while their
+validity flags and occurrence-time fallback remain unchanged; ordinary short
+timestamps stay intact. Optional workflow name/path,
 actor logins and trigger/raw-conclusion strings may be omitted under the detail
 budget. At most 128 validated PR associations are retained; a smaller prefix
 is selected if needed for the 65,536-byte cap, with supplied/retained counts.

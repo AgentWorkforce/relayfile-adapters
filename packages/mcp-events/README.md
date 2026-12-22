@@ -28,8 +28,11 @@ own subscription persistence and delivery. No file-tree mount is required.
 
 `github.workflow_run` accepts completed workflow-run webhooks. Select a repository,
 full `headSha`, case-sensitive branch/prefix, head repository, workflow/run IDs,
-run attempt or conclusions. `sourceId` deduplicates a delivery; the occurrence's
-`recordRef.id` identifies repository ID + run ID + attempt. Pass that occurrence
+run attempt or conclusions. `sourceId` deduplicates a delivery. `headSha` is the
+head commit GitHub reports for the run, not necessarily the
+commit a job checked out. Inputs, display titles and PR associations never supply
+another SHA; no checkout evidence is inferred.
+The occurrence's `recordRef.id` identifies repository ID + run ID + attempt. Pass that occurrence
 to `entry.projectFields(data, occurrence)` to retain the work reference. Several
 deliveries may describe one attempt; the package never chooses a current attempt
 or merges conflicting SHAs. Completion `updated_at` is a timestamp proxy, with
