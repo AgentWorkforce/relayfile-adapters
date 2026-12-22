@@ -4,7 +4,9 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
-- Add the runtime-neutral MCP event declaration contract and versioned catalogue generator with build-gate drift checks.
+### Added
+
+- `@relayfile/adapter-core` adds the runtime-neutral MCP event declaration contract and versioned catalogue generator with build-gate drift checks.
 
 ## [adapters-r190] - 2026-12-13
 
