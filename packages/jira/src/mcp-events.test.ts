@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Ajv2020 as Ajv } from "ajv/dist/2020.js";
 import { mcpEvents } from "./mcp-events.js";
+import { exceededMcpEventDetailLimit, exceededMcpEventFieldLimit } from "@relayfile/adapter-core/mcp-events";
 import type { McpEventInput } from "@relayfile/adapter-core/mcp-events";
 const fixtures = [
   {
@@ -214,4 +215,46 @@ test("Jira retry identity ignores transport metadata but distinguishes native fa
   } });
   assert.ok(created && deleted);
   assert.notEqual(created.sourceId, deleted.sourceId);
+});
+
+
+test("large jira detail fits the envelope without altering match fields or identity", async () => {
+  const body = '\"\\\n😀'.repeat(30000);
+  for (const [index, event] of mcpEvents.entries()) {
+    const input = { workspaceId: "w", connectionId: "c", deliveryId: "large-event", ...structuredClone(fixtures[index]) } as McpEventInput;
+    const entity = input.payload[index === 0 ? "issue" : "comment"] as Record<string, unknown>;
+    if (index === 0) (entity.fields as Record<string, unknown>).description = body;
+    else entity.body = body;
+    input.payload.changelog = { old: body };
+    const occurrence = await event.normalize(input);
+    assert.ok(occurrence);
+    assert.equal(exceededMcpEventDetailLimit(event.detail(occurrence)), null);
+    assert.equal(occurrence.detail.truncated, true);
+    assert.ok(body.trim().startsWith(String(occurrence.detail.text)));
+    assert.doesNotMatch(String(occurrence.detail.text), /[\uD800-\uDFFF]/u);
+    assert.equal(exceededMcpEventFieldLimit(occurrence.match), null);
+    assert.equal(occurrence.data.summary, event.payload(occurrence, "inbox").summary);
+    assert.equal((await event.normalize(input))?.sourceId, occurrence.sourceId);
+    // Read snapshots may shorten display copies; filtering always uses the original fields.
+    assert.equal(occurrence.match, occurrence.data);
+    assert.equal(occurrence.data.title, index === 0 ? "Ship it" : null);
+  }
+});
+
+
+test("oversized jira matching fields remain intact for the host to refuse", async () => {
+  const title = "x".repeat(70000);
+  for (const [index, event] of mcpEvents.entries()) {
+    const input = { workspaceId: "w", ...structuredClone(fixtures[index]) } as McpEventInput;
+    const issue = input.payload.issue as Record<string, unknown>;
+    (issue.fields as Record<string, unknown>).summary = title;
+    const occurrence = await event.normalize(input);
+    assert.ok(occurrence);
+    assert.equal(occurrence.data.title, title);
+    assert.equal(occurrence.match.title, title);
+    assert.equal(exceededMcpEventFieldLimit(occurrence.match), "fields: 1024 bytes per string");
+    assert.equal(exceededMcpEventDetailLimit(occurrence.detail), null);
+    assert.equal(occurrence.detail.truncated, true);
+    assert.notEqual(occurrence.detail.title, title);
+  }
 });

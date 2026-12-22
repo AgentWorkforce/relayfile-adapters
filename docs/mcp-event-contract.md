@@ -290,6 +290,16 @@ normalizer marks its completed parent issue as `comment.completed`. Detail reads
 retain normalized Linear previousData and Jira changelog metadata, while Jira ADF
 comment bodies are rendered as plain text in wake summaries.
 
+Linear, Jira and GitLab detail reads retain the full entity and change metadata
+when the serialized record fits 64 KiB. Larger records return a selected snapshot
+with `truncated: true`: scalar display metadata (strings capped at 256 UTF-16
+units without splitting surrogate pairs) and the longest text prefix that fits
+the entire JSON byte budget. Raw entity/change objects are omitted from that
+snapshot. `boundedMcpEventDetail` in core implements this selection. Matching
+fields, wake data and source identity remain unchanged; always match against
+the occurrence's `data`, never against a shortened detail snapshot. Hosts still
+refuse oversized matching fields using the envelope limits.
+
 
 Jira webhook normalization keeps MCP parent context under `_webhook.issue`, so
 existing flat comment mirror paths remain stable. Native issue deletion wins

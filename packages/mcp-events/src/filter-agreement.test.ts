@@ -17,6 +17,21 @@ const fixtures: Array<[string, Record<string, unknown>, Record<string, unknown>]
   ["notion.page.updated", { page }, { pageId: page, databaseId: database, connectionId: "c" }],
   ["notion.page.updated", { page, database }, { pageId: page, databaseId: null, connectionId: "c" }],
   ["notion.page.updated", { database, connectionId: "c" }, { pageId: page, databaseId: database, connectionId: "other" }],
+  ...["linear.issue", "linear.comment"].flatMap(name => [
+    [name, { issue: "ENG-1", project: "p", actions: ["update"], connectionId: "c" }, { issueId: "i", identifier: "ENG-1", projectId: "p", action: "update", connectionId: "c" }],
+    [name, { issue: "i" }, { issueId: "other", identifier: "ENG-1" }],
+    [name, { project: "P" }, { projectId: "p" }],
+    [name, { issue: "i", actions: ["create"] }, { issueId: "i", action: "update" }],
+  ] as Array<[string, Record<string, unknown>, Record<string, unknown>]>),
+  ...["jira.issue", "jira.comment"].flatMap(name => [
+    [name, { issue: "ENG-1", project: "ENG", actions: ["updated"], connectionId: "c" }, { issueId: "i", issueKey: "ENG-1", projectId: "p", projectKey: "ENG", action: "updated", connectionId: "c" }],
+    [name, { issue: "i", project: "p" }, { issueId: "i", projectId: "p" }],
+    [name, { issue: "eng-1" }, { issueKey: "ENG-1" }],
+    [name, { project: "ENG", connectionId: "other" }, { projectKey: "ENG", connectionId: "c" }],
+  ] as Array<[string, Record<string, unknown>, Record<string, unknown>]>),
+  ["gitlab.merge_request", { project: "Team/Repo", mergeRequest: 42, actions: ["open"], connectionId: "c" }, { project: "TEAM/REPO", mergeRequest: 42, action: "open", connectionId: "c" }],
+  ["gitlab.merge_request", { project: "Team/Repo", mergeRequest: 43 }, { project: "Team/Repo", mergeRequest: 42 }],
+  ["gitlab.merge_request", { project: "Team/Repo", actions: ["merge"] }, { project: "Team/Repo", action: "update" }],
 ];
 
 test("declarative rules and provider reference matchers agree on canonical fixtures", () => {
@@ -27,6 +42,8 @@ test("declarative rules and provider reference matchers agree on canonical fixtu
     assert.equal(entry.matches(args, fields), entry.declaration.matches(args, fields), name);
   }
   assert.throws(() => MCP_EVENT_REGISTRY.get("notion.page.updated")!.parseFilters({ connectionId: "c" }));
+  for (const name of ["linear.issue", "linear.comment", "jira.issue", "jira.comment"])
+    assert.throws(() => MCP_EVENT_REGISTRY.get(name)!.parseFilters({ connectionId: "c" }));
 });
 
 test("resolved Slack rules agree through the typed aggregate hook", async () => {

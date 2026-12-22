@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Ajv2020 as Ajv } from "ajv/dist/2020.js";
 import { mcpEvents } from "../src/mcp-events.js";
+import { exceededMcpEventDetailLimit, exceededMcpEventFieldLimit } from "@relayfile/adapter-core/mcp-events";
 import type { McpEventInput } from "@relayfile/adapter-core/mcp-events";
 const fixtures = [
   {
@@ -122,5 +123,45 @@ test("gitlab action filters reject non-string values", () => {
     for (const invalid of [["update"], { toString: () => "update" }, null, 1, true]) {
       assert.throws(() => event.parseArguments({ ...{ project: "Team/Repo" }, actions: [invalid] }), /actions/);
     }
+  }
+});
+
+
+test("large gitlab detail fits the envelope without altering match fields or identity", async () => {
+  const body = '\"\\\n😀'.repeat(30000);
+  for (const [index, event] of mcpEvents.entries()) {
+    const input = { workspaceId: "w", connectionId: "c", deliveryId: "large-event", ...structuredClone(fixtures[index]) } as McpEventInput;
+    const entity = input.payload.object_attributes as Record<string, unknown>;
+    entity.description = body;
+    input.payload.changes = { old: body };
+    const occurrence = await event.normalize(input);
+    assert.ok(occurrence);
+    assert.equal(exceededMcpEventDetailLimit(event.detail(occurrence)), null);
+    assert.equal(occurrence.detail.truncated, true);
+    assert.ok(body.trim().startsWith(String(occurrence.detail.text)));
+    assert.doesNotMatch(String(occurrence.detail.text), /[\uD800-\uDFFF]/u);
+    assert.equal(exceededMcpEventFieldLimit(occurrence.match), null);
+    assert.equal(occurrence.data.summary, event.payload(occurrence, "inbox").summary);
+    assert.equal((await event.normalize(input))?.sourceId, occurrence.sourceId);
+    // Read snapshots may shorten display copies; filtering always uses the original fields.
+    assert.equal(occurrence.match, occurrence.data);
+    assert.equal(occurrence.data.title, "Ship it");
+  }
+});
+
+
+test("oversized gitlab matching fields remain intact for the host to refuse", async () => {
+  const title = "x".repeat(70000);
+  for (const [index, event] of mcpEvents.entries()) {
+    const input = { workspaceId: "w", ...structuredClone(fixtures[index]) } as McpEventInput;
+    (input.payload.object_attributes as Record<string, unknown>).title = title;
+    const occurrence = await event.normalize(input);
+    assert.ok(occurrence);
+    assert.equal(occurrence.data.title, title);
+    assert.equal(occurrence.match.title, title);
+    assert.equal(exceededMcpEventFieldLimit(occurrence.match), "fields: 1024 bytes per string");
+    assert.equal(exceededMcpEventDetailLimit(occurrence.detail), null);
+    assert.equal(occurrence.detail.truncated, true);
+    assert.notEqual(occurrence.detail.title, title);
   }
 });
