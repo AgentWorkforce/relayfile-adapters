@@ -7,9 +7,10 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 ### Added
 
 - `@relayfile/adapter-core` publishes declarative MCP matching rules, monotonic field metadata and shared envelope limits with versioned catalogue drift checks.
+- `@relayfile/adapter-core` exports one whole-detail byte-bound helper that preserves metadata and cuts designated text only at code-point boundaries.
 - `@relayfile/mcp-events` exposes the same matching data and limits and evaluates rules through its single registry.
 - `@relayfile/adapter-slack` matches resolved/native channel IDs and declares mention as the sole boolean upgrade field.
-- `@relayfile/adapter-notion` bounds complete serialized MCP detail to 64 KiB, including metadata and JSON escapes.
+- `@relayfile/adapter-notion` bounds complete serialized MCP detail to 64 KiB through the shared helper, preserving delivery identity, metadata and JSON escapes.
 
 ### Fixed
 

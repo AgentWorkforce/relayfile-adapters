@@ -9,7 +9,7 @@ import { MCP_EVENT_CATALOG, MCP_EVENT_CATALOG_VERSION, EVENT_LIMITS, MCP_EVENT_S
 import { MCP_EVENT_DECLARATIONS } from "./registry.generated.js";
 
 export { MCP_EVENT_CATALOG_VERSION, EVENT_LIMITS, MCP_EVENT_SUMMARY_MAX_CHARS };
-export { matchesMcpEventFilters, exceededMcpEventFieldLimit, exceededMcpEventDetailLimit } from "@relayfile/adapter-core/mcp-events";
+export { matchesMcpEventFilters, exceededMcpEventFieldLimit, exceededMcpEventDetailLimit, boundedMcpEventDetail } from "@relayfile/adapter-core/mcp-events";
 export type { McpEventFilterRule, McpEventFieldValue, McpEventFields } from "@relayfile/adapter-core/mcp-events";
 export type { McpEventInput, McpEventOccurrence, McpEventRecord } from "@relayfile/adapter-core/mcp-events";
 

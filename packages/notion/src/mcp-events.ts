@@ -1,6 +1,6 @@
 import {
+  boundedMcpEventDetail,
   defineMcpEvent,
-  exceededMcpEventDetailLimit,
   eventHash,
   type McpEventOccurrence,
 } from "@relayfile/adapter-core/mcp-events";
@@ -192,12 +192,6 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
   };
   const content =
     typeof input.record.content === "string" ? input.record.content : null;
-  const bytes =
-    content === null
-      ? null
-      : new TextEncoder().encode(content.replaceAll("\u0000", "\ufffd"));
-  const contentTruncated =
-    bytes !== null && bytes.byteLength > NOTION_PAGE_CONTENT_MAX_BYTES;
   // Keep a bounded page snapshot, not arbitrary people/relation/rollup fields.
   const snapshot: Record<string, unknown> = {
     id: pageId,
@@ -227,40 +221,17 @@ export async function notionPageUpdatedEventFrom(input: NotionPageInput) {
             ]),
         )
       : null,
-    content: bytes
-      ? new TextDecoder().decode(
-          bytes.subarray(0, NOTION_PAGE_CONTENT_MAX_BYTES),
-          { stream: contentTruncated },
-        )
-      : null,
-    truncated: input.record.truncated === true || contentTruncated || Array.from(title).length > 2000,
+    content: content === null ? null : wellFormed(content),
+    truncated: input.record.truncated === true || Array.from(title).length > 2000,
     archived: input.record.archived === true,
     in_trash: input.record.in_trash === true,
   };
-  const deliveryId = text(input.deliveryId);
-  const boundedDeliveryId = deliveryId ? Array.from(deliveryId).slice(0, 256).join("") : null;
-  const detail = {
+  const detail = boundedMcpEventDetail(snapshot.content as string | null, (content, truncated) => ({
     ...data,
-    record: snapshot,
-    deliveryId: boundedDeliveryId,
+    record: { ...snapshot, content, truncated: snapshot.truncated === true || truncated },
+    deliveryId: text(input.deliveryId),
     sourceTimestamped: !Number.isNaN(occurredAt.getTime()),
-  };
-  if (boundedDeliveryId !== deliveryId) snapshot.truncated = true;
-  if (exceededMcpEventDetailLimit(detail)) {
-    // The budget covers serialized detail, including metadata and JSON escapes.
-    snapshot.truncated = true;
-    const points = Array.from(typeof snapshot.content === "string" ? snapshot.content : "");
-    snapshot.content = "";
-    if (exceededMcpEventDetailLimit(detail)) return null;
-    let low = 0, high = points.length;
-    while (low < high) {
-      const mid = Math.ceil((low + high) / 2);
-      snapshot.content = points.slice(0, mid).join("");
-      if (exceededMcpEventDetailLimit(detail)) high = mid - 1;
-      else low = mid;
-    }
-    snapshot.content = points.slice(0, low).join("");
-  }
+  }));
   return {
     sourceId: `notion:${(await eventHash(JSON.stringify([input.workspaceId, input.connectionId.trim(), identity]))).slice(0, 40)}`,
     occurredAt: Number.isNaN(occurredAt.getTime()) ? null : occurredAt,
@@ -293,7 +264,7 @@ function notionSummary(value: unknown): string {
 /** payload is the fetched Notion page; detail keeps a bounded snapshot. */
 const notionPageUpdatedBase = defineMcpEvent({
   providerId: "notion",
-  revision: 2,
+  revision: 3,
   nextSteps: NOTION_PAGE_UPDATED_NEXT_STEPS,
   sourceWebhookTypes: ["page.created", "page.content_updated", "page.properties_updated", "page.moved", "page.undeleted"],
   filters: [

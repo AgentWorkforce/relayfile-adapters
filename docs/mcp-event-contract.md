@@ -242,7 +242,25 @@ host's public limit reason when several bounds fail. Hosts must retain envelope
 schema validation before this helper so invalid types remain validation errors
 (400), rather than size errors (413).
 Notion's selected record fits the entire detail budget, including metadata and
-JSON escaping, and marks any shortened record as truncated. Relative to Cloud
+JSON escaping, and marks any shortened record as truncated. The core
+`boundedMcpEventDetail(text, render)` helper owns the whole-detail byte check and
+code-point prefix search. A renderer keeps immutable metadata and marks a
+selected snapshot; it may omit raw entity/change objects, but must never drop or
+shorten normalized IDs, URLs or matching fields. The helper rejects metadata
+that cannot fit with empty text rather than silently changing it. Other bounded
+provider declarations use this same helper.
+
+For Notion, these keys survive both sides of the bound:
+
+| Location | Metadata retained |
+| --- | --- |
+| Detail root | `pageId`, `databaseId`, `connectionId`, `url`, `eventType`, `summary`, full `deliveryId`, `sourceTimestamped` |
+| Selected `record` | `id`, `title`, `url`, `database_id`, `last_edited_time`, selected `parent`, `archived`, `in_trash`, `truncated`; `content` is the only field shortened by the whole-detail bound |
+
+All root wake/filter values are copied unchanged from normalized `data`; selected
+page metadata keeps its documented provider normalization. In particular the
+whole-detail bound never shortens the normalized page ID, URL or selectors.
+Relative to Cloud
 #7195 at reviewed head `09ff8d0d`, comparison tests explicitly permit the existing
 title-only truncation flag difference (tracked by Cloud #7194) and the new
 whole-detail budget; filter values, wake data and source identity agree.

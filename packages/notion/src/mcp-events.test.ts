@@ -288,6 +288,34 @@ test("Notion whole-detail budget counts Unicode metadata and JSON escaping", asy
     assert.equal(snapshot.truncated, true);
     assert.ok(content.startsWith(String(snapshot.content)));
     assert.equal(new TextDecoder().decode(new TextEncoder().encode(String(snapshot.content))), snapshot.content);
-    assert.equal(String(detail.deliveryId).length, 256);
+    assert.equal(String(detail.deliveryId).length, 1000);
+  }
+});
+
+test("Notion detail preserves identities, URL and selectors on both sides of the byte boundary", async () => {
+  const url = `https://www.notion.so/${"u".repeat(900)}`;
+  const metadata = { ...input, deliveryId: "d".repeat(1000), payload: {
+    ...record, url, content: "", parent: { database_id: databaseId },
+  } };
+  const empty = await event.normalize(metadata);
+  assert.ok(empty);
+  const exact = "x".repeat(65536 - new TextEncoder().encode(JSON.stringify(empty.detail)).byteLength);
+  for (const content of [exact, `${exact}😀`]) {
+    const occurrence = await event.normalize({ ...metadata, payload: { ...metadata.payload, content } });
+    assert.ok(occurrence);
+    const detail = occurrence.detail;
+    const snapshot = detail.record as Record<string, unknown>;
+    assert.ok(new TextEncoder().encode(JSON.stringify(detail)).byteLength <= 65536);
+    for (const [key, value] of Object.entries(occurrence.data)) assert.deepEqual(detail[key], value, key);
+    assert.equal(detail.pageId, pageId);
+    assert.equal(snapshot.id, pageId);
+    assert.equal(detail.databaseId, databaseId);
+    assert.equal(snapshot.database_id, databaseId);
+    assert.equal(detail.url, url);
+    assert.equal(snapshot.url, url);
+    assert.equal(detail.deliveryId, metadata.deliveryId);
+    assert.equal(snapshot.truncated, content !== exact);
+    assert.equal(snapshot.content, exact);
+    assert.doesNotMatch(String(snapshot.content), /[\uD800-\uDFFF]/u);
   }
 });
