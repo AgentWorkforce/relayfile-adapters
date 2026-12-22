@@ -53,15 +53,35 @@ export const WORKFLOW_RUN_DEFINITION = {
 /** Validate the written ISO calendar separately from timezone conversion. */
 function snapshotTime(value: unknown): Date | null {
   if (typeof value !== "string") return null;
-  const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (date) {
-    const year = Number(date[1]), month = Number(date[2]), day = Number(date[3]);
-    const calendar = new Date(0);
-    calendar.setUTCFullYear(year, month - 1, day);
-    if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return null;
-  }
+  const date = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value);
+  if (!date || date[0] !== value) return null;
+  const year = Number(date[1]), month = Number(date[2]), day = Number(date[3]);
+  const calendar = new Date(0);
+  calendar.setUTCFullYear(year, month - 1, day);
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return null;
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** Native PR associations send repo id/name/API URL, often without full_name. */
+function associationRepository(value: unknown) {
+  const repo = object(value), id = workflowId(repo?.id);
+  const unavailable = (reason: string) => ({ id, fullName: null, reason });
+  if (!repo) return unavailable("missing_repository");
+  const fullName = workflowRepo(repo.full_name);
+  if (fullName && Object.hasOwn(repo, "name") && (typeof repo.name !== "string" || repo.name.toLowerCase() !== fullName.split("/")[1])) return unavailable("conflicting_repository_name");
+  if (!Object.hasOwn(repo, "url")) {
+    return fullName ? { id, fullName, reason: null } : unavailable("missing_repository_name");
+  }
+  if (typeof repo.url !== "string") return unavailable("invalid_repository_url");
+  let url: URL;
+  try { url = new URL(repo.url); } catch { return unavailable("invalid_repository_url"); }
+  const path = /^\/repos\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+  const fromUrl = path ? workflowRepo(`${path[1]}/${path[2]}`) : null;
+  if (url.origin !== "https://api.github.com" || url.username || url.password || url.search || url.hash || !fromUrl) return unavailable("invalid_repository_url");
+  if (Object.hasOwn(repo, "name") && (typeof repo.name !== "string" || repo.name.toLowerCase() !== fromUrl.split("/")[1])) return unavailable("conflicting_repository_name");
+  if (Object.hasOwn(repo, "full_name") && fullName !== fromUrl) return unavailable("conflicting_repository_name");
+  return { id, fullName: fromUrl, reason: null };
 }
 
 function association(value: unknown, repo: string): McpEventRecord | null {
@@ -69,7 +89,9 @@ function association(value: unknown, repo: string): McpEventRecord | null {
   const number = typeof entry?.number === "number" && Number.isSafeInteger(entry.number) && entry.number > 0 ? entry.number : null;
   if (!entry || number === null) return null;
   // A supplied URL is authoritative, including a malformed or foreign one.
-  let baseRepo = workflowRepo(object(base?.repo)?.full_name);
+  const baseIdentity = associationRepository(base?.repo), headIdentity = associationRepository(head?.repo);
+  let baseRepo = baseIdentity.fullName;
+  if (baseIdentity.reason === "invalid_repository_url" || baseIdentity.reason === "conflicting_repository_name") return null;
   if (Object.hasOwn(entry, "url") || Object.hasOwn(entry, "html_url")) {
     const [owner, repository] = repo.split("/");
     if (githubCheckRunPullRequestNumber(entry, { owner: owner!, repo: repository! }) !== number) return null;
@@ -80,7 +102,12 @@ function association(value: unknown, repo: string): McpEventRecord | null {
   const headSha = workflowSha(head?.sha), baseSha = workflowSha(base?.sha);
   const headRef = text(head?.ref), baseRef = text(base?.ref);
   if (!headSha || !baseSha || !headRef || !baseRef || headRef.length > 255 || baseRef.length > 255 || bytes(headRef) > 1024 || bytes(baseRef) > 1024) return null;
-  return { number, baseRepo, headRepo: workflowRepo(object(head?.repo)?.full_name), headSha, baseSha, headRef, baseRef, url: `https://github.com/${repo}/pull/${number}` };
+  return {
+    number, baseRepo, baseRepositoryId: baseIdentity.id,
+    headRepo: headIdentity.fullName, headRepositoryId: headIdentity.id,
+    ...(headIdentity.reason ? { headRepoUnavailableReason: headIdentity.reason } : {}),
+    headSha, baseSha, headRef, baseRef, url: `https://github.com/${repo}/pull/${number}`,
+  };
 }
 
 export async function normalizeWorkflowRun(input: McpEventInput): Promise<McpEventOccurrence | null> {

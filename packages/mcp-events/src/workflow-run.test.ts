@@ -28,12 +28,12 @@ const fixture = (run: McpEventRecord = {}, top: McpEventRecord = {}): McpEventIn
 });
 const pr = (number: number, ref = "feature/login") => ({
   number, url: `https://api.github.com/repos/Acme/API/pulls/${number}`,
-  head: { sha: otherSha, ref, repo: { full_name: "Contributor/API" } },
-  base: { sha, ref: "main", repo: { full_name: "Acme/API" } },
+  head: { sha: otherSha, ref, repo: { id: 43, name: "API", url: "https://api.github.com/repos/Contributor/API" } },
+  base: { sha, ref: "main", repo: { id: 42, name: "API", url: "https://api.github.com/repos/Acme/API" } },
 });
 
 test("canonical arguments retain repo conventions, full SHA and precision-safe IDs", () => {
-  assert.deepEqual(parse({ repo: " https://github.com/Acme/API/ ", headRepo: "Contributor/API", headSha: sha.toUpperCase(), branchPrefix: "refs/heads/feature/*", workflowId: 17, runId: "18446744073709551615", runAttempt: "02", conclusions: [" FAILURE ", "failure", "SUCCESS"] }),
+  assert.deepEqual(parse({ repo: " https://github.com/Acme/API/ ", headRepo: "Contributor/API", headSha: sha.toUpperCase(), branchPrefix: "refs/heads/feature/*", workflowId: 17, runId: "18446744073709551615", runAttempt: "02", conclusions: ["SUCCESS", " FAILURE ", "failure"] }),
     { repo: "acme/api", headRepo: "contributor/api", headSha: sha, branchPrefix: "feature/", workflowId: "17", runId: "18446744073709551615", runAttempt: 2, conclusions: ["failure", "success"] });
   assert.deepEqual(parse({ repo: "Acme/API", branch: null, headRepo: null, headSha: null, runId: null, runAttempt: null, conclusions: null }), { repo: "acme/api" });
   assert.deepEqual(parse({ repo: "acme/api", branch: " refs/heads/Feature/Login " }), { repo: "acme/api", branch: "Feature/Login" });
@@ -51,6 +51,14 @@ test("invalid and ambiguous selectors are refused before storage", () => {
     ...[[], [""], ["failed"], [true], Array(21).fill("failure")].map(conclusions => ({ repo: "acme/api", conclusions })),
   ];
   for (const args of invalid) assert.throws(() => parse(args), JSON.stringify(args));
+});
+
+test("abbreviated SHA selectors are refused and conclusions order is canonical", () => {
+  for (let length = 7; length < 40; length++) assert.throws(() => parse({ repo: "acme/api", headSha: sha.slice(0, length) }));
+  const expected = { repo: "acme/api", conclusions: ["failure", "success", "timed_out"] };
+  for (const conclusions of [["timed_out", "success", "failure"], ["success", "failure", "timed_out"], [" FAILURE ", "TIMED_OUT", "success", "failure"]]) {
+    assert.deepEqual(parse({ repo: "acme/api", conclusions }), expected);
+  }
 });
 
 test("discovery, wake and selected detail expose one completed attempt", async () => {
@@ -170,6 +178,24 @@ test("completion updated_at is a proxy; strict calendar, offset, caller and unkn
   }
 });
 
+test("only complete zoned ISO timestamps are source times, independent of host timezone", async () => {
+  for (const updated_at of ["1", "x 5", "Mon, 22 Dec 2026 18:00:00 GMT", "2026-12-22", "2026-12-22T18:00:00", "2026-12-22 18:00:00Z", "2026-12-22T18:00Z", "2026-12-22T24:01:00Z", "2026-12-22T18:00:00+24:00", " 2026-12-22T18:00:00Z ", "2026-12-22T18:00:00Z\n"]) {
+    const event = await normalizeWorkflowRun(fixture({ updated_at }));
+    assert.ok(event);
+    assert.equal(event.occurredAt?.toISOString(), new Date(arrival).toISOString(), updated_at);
+    assert.equal(event.detail.occurredAtSource, "input.timestamp");
+    assert.equal(event.detail.sourceTimestamped, false);
+    const unknown = await normalizeWorkflowRun({ ...fixture({ updated_at }), timestamp: updated_at });
+    assert.equal(unknown?.occurredAt, null);
+    assert.equal(unknown?.detail.occurredAtSource, "unknown");
+  }
+  for (const [updated_at, expected] of [["2026-12-22T18:00:00.123Z", "2026-12-22T18:00:00.123Z"], ["2026-12-22T18:00:00+02:30", "2026-12-22T15:30:00.000Z"], ["2026-12-22T18:00:00.123456-03:30", "2026-12-22T21:30:00.123Z"]]) {
+    const event = await normalizeWorkflowRun(fixture({ updated_at }));
+    assert.equal(event?.occurredAt?.toISOString(), expected);
+    assert.equal(event?.detail.occurredAtSource, "workflow_run.updated_at");
+  }
+});
+
 test("unsupported activity, conflicting action and missing or unsafe required metadata produce no occurrence", async () => {
   for (const eventType of ["workflow_run.requested", "workflow_job.completed", "check_run.completed", "status", "pull_request.opened", "push"]) assert.equal(await normalizeWorkflowRun({ ...fixture(), eventType }), null);
   for (const action of ["requested", null, undefined]) assert.equal(await normalizeWorkflowRun(fixture({}, { action })), null);
@@ -204,6 +230,38 @@ test("no, one and multiple PR associations do not fan out or replace the tested 
   assert.equal(event.detail.associationsSupplied, 5);
   assert.equal(event.detail.associationsRetained, 2);
   assert.equal((await normalizeWorkflowRun(fixture({ pull_requests: [pr(1)] })))?.detail.associationsRetained, 1);
+});
+
+test("native PR repo id/name/url shape retains both repository identities without full_name", async () => {
+  const event = await normalizeWorkflowRun(fixture({ pull_requests: [pr(1)] }));
+  assert.ok(event);
+  const association = (event.detail.pullRequests as McpEventRecord[])[0]!;
+  assert.equal(association.headRepo, "contributor/api");
+  assert.equal(association.headRepositoryId, "43");
+  assert.equal(association.baseRepo, "acme/api");
+  assert.equal(association.baseRepositoryId, "42");
+  assert.equal(association.headRepoUnavailableReason, undefined);
+});
+
+test("unusable head repository evidence stays null with a reason and retains a valid ID", async () => {
+  const invalid = [
+    { id: 43, name: "API" },
+    { id: 43, name: "API", url: "https://attacker.invalid/repos/Contributor/API" },
+    { id: 43, name: "API", url: "https://api.github.com@attacker.invalid/repos/Contributor/API" },
+    { id: 43, name: "API", url: "https://api.github.com/repos/Contributor/API?token=EXCLUDED_SENTINEL" },
+    { id: 43, name: "Other", url: "https://api.github.com/repos/Contributor/API" },
+    { id: 43, full_name: "other/api", url: "https://api.github.com/repos/Contributor/API" },
+  ];
+  for (const repo of invalid) {
+    const association = { ...pr(1), head: { ...pr(1).head, repo } };
+    const event = await normalizeWorkflowRun(fixture({ pull_requests: [association] }));
+    assert.ok(event);
+    const selected = (event.detail.pullRequests as McpEventRecord[])[0]!;
+    assert.equal(selected.headRepo, null);
+    assert.equal(selected.headRepositoryId, "43");
+    assert.equal(typeof selected.headRepoUnavailableReason, "string");
+    assert.equal(JSON.stringify(event.detail).includes("EXCLUDED_SENTINEL"), false);
+  }
 });
 
 test("generated rule matching and reference matching agree for canonical selector combinations", async () => {

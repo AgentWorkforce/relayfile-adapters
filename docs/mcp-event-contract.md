@@ -212,6 +212,10 @@ Completion `updated_at` is used as a provider **update-time proxy**, not a
 guaranteed completion-time field. A calendar-invalid or absent value falls back
 to valid caller `input.timestamp`, then null for the host's stored initial
 arrival. Commit/start/creation dates never supply the completion occurrence.
+Both source and caller timestamps must be full ISO date-times with seconds and
+an explicit `Z` or numeric `±HH:MM` zone; optional fractional seconds are accepted.
+Zoneless, date-only and loosely parsed date text are rejected independently of
+the host timezone.
 Detail records `occurredAtSource`, `sourceTimestamped`, original selected date
 strings and validity flags. Provider timestamp provenance stays separate from a
 host fallback, including during delayed processing and retry.
@@ -236,6 +240,12 @@ annotations, logs/URLs, artifacts/downloads, inputs, variables, credentials,
 signatures and arbitrary payload extensions are excluded from wake and detail.
 Retained provider metadata is untrusted data. This event never also normalizes
 as `github.pull_request`, `github.issue` or `github.branch`.
+Native PR repository objects can contain only `id`, `name` and API `url`.
+Selected associations keep `headRepositoryId` and `baseRepositoryId`; their
+repository names derive from validated `https://api.github.com/repos/owner/repo`
+URLs or a compatible `full_name`. A supplied URL is authoritative: invalid URLs
+and conflicting names cannot become repository evidence. Unknown head names stay
+null with `headRepoUnavailableReason`, while a valid repository ID is retained.
 
 Detail keeps the run/repository/workflow IDs, attempt, full tested SHA, normalized
 selectors, constructed attempt URL, work reference, source/delivery identity,
