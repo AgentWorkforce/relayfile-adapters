@@ -5,7 +5,7 @@ Export a non-empty `mcpEvents` array of `McpEventDeclaration` values. Import the
 runtime contract from `@relayfile/adapter-core/mcp-events`. The contract has no
 Node imports, transport/database dependencies or Relayfile mount requirement.
 
-Each declaration owns a short discovery definition (`name`, `description`,
+Each declaration owns a short discovery definition (description at most 400 characters) (`name`, `description`,
 `delivery`, subscription `inputSchema`, thin wake `payloadSchema`), a semantic
 `revision`, an argument parser, a filter matcher, webhook/record normalization,
 a summary bounded to 200 characters, stable source ID, and full detail record.
@@ -35,7 +35,7 @@ and package ownership, semantic revisions, and a SHA-256 catalogue version.
 The version includes the explicit list of adapters without declarations. It is
 not a runtime registry: consumers import executable declarations from adapters.
 Increment a declaration revision when its behavior changes without a schema
-change. Missing builds, malformed declarations and duplicate names fail generation.
+change. Missing builds, malformed declarations and duplicate names fail generation. Discovery schemas are validated as JSON Schema 2020-12 in the Node generator. Payload schemas must require string `agent` and `summary`, with a summary limit of at most 200 characters. Shared truncation preserves surrogate pairs so event inserts remain valid JSON text.
 The existing core `catalog:check` task runs after all workspace builds and checks
 MCP event drift in the root gate. Feature PRs leave versions to the publish workflow.
 

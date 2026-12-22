@@ -3,66 +3,186 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { tmpdir } from "node:os";
-import { defineMcpEvent, eventHash, canonicalEventJson, shortSummary } from "../../src/mcp-events/types.js";
-import { generateMcpEventCatalog, writeMcpEventCatalog, validateMcpEventDeclaration } from "../../src/mcp-events/catalog-generator.js";
+import {
+  defineMcpEvent,
+  eventHash,
+  canonicalEventJson,
+  shortSummary,
+  truncateEventText,
+} from "../../src/mcp-events/types.js";
+import {
+  generateMcpEventCatalog,
+  writeMcpEventCatalog,
+  validateMcpEventDeclaration,
+} from "../../src/mcp-events/catalog-generator.js";
 
 test("runtime helpers preserve canonical cloud SHA-256 source identity and bounded summaries", async () => {
-  assert.equal(await eventHash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  assert.equal(
+    await eventHash("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
   assert.equal(canonicalEventJson({ b: [2, 1], a: 1 }), '{"a":1,"b":[2,1]}');
   assert.equal(shortSummary("x".repeat(300)).length, 200);
   assert.equal(shortSummary("a\n b"), "a b");
+  const boundary = "x".repeat(198) + "😀" + "tail";
+  assert.equal(shortSummary(boundary), "x".repeat(198) + "…");
+  assert.equal(
+    new TextDecoder().decode(new TextEncoder().encode(shortSummary(boundary))),
+    shortSummary(boundary),
+  );
+  const body = truncateEventText("x".repeat(15998) + "😀tail", 16000);
+  assert.equal(new TextDecoder().decode(new TextEncoder().encode(body)), body);
 });
 const schema = { type: "object", properties: {} };
-const declaration = defineMcpEvent({ providerId: "sample", revision: 1,
-  definition: { name: "sample.updated", description: "An update.", delivery: ["webhook"], inputSchema: schema, payloadSchema: schema },
-  parseArguments: raw => raw, normalize: async () => null, matches: () => true,
+const payloadSchema = {
+  type: "object",
+  properties: {
+    agent: { type: "string" },
+    summary: { type: "string", maxLength: 200 },
+  },
+  required: ["agent", "summary"],
+};
+const declaration = defineMcpEvent({
+  providerId: "sample",
+  revision: 1,
+  definition: {
+    name: "sample.updated",
+    description: "An update.",
+    delivery: ["webhook"],
+    inputSchema: schema,
+    payloadSchema,
+  },
+  parseArguments: (raw) => raw,
+  normalize: async () => null,
+  matches: () => true,
 });
 test("declarations supply thin inbox payload and separate detail", () => {
   validateMcpEventDeclaration(declaration);
-  const event = { sourceId: "source", occurredAt: null, match: {}, data: { summary: "hello" }, detail: { text: "full" } };
-  assert.deepEqual(declaration.payload(event, "inbox"), { summary: "hello", agent: "inbox" });
+  const event = {
+    sourceId: "source",
+    occurredAt: null,
+    match: {},
+    data: { summary: "hello" },
+    detail: { text: "full" },
+  };
+  assert.deepEqual(declaration.payload(event, "inbox"), {
+    summary: "hello",
+    agent: "inbox",
+  });
   assert.deepEqual(declaration.detail(event), { text: "full" });
   assert.equal(declaration.sourceId(event), "source");
-  assert.throws(() => validateMcpEventDeclaration({ ...declaration, revision: 0 }));
-  for (const invalid of [{type:"object",properties:[]},{type:"object",properties:{id:"string"}},{type:"object",properties:{},required:"id"}]) {
-    assert.throws(() => validateMcpEventDeclaration({ ...declaration, definition: {...declaration.definition,inputSchema:invalid} }));
+  assert.throws(() =>
+    validateMcpEventDeclaration({ ...declaration, revision: 0 }),
+  );
+  assert.throws(() =>
+    validateMcpEventDeclaration({
+      ...declaration,
+      definition: { ...declaration.definition, description: "x".repeat(401) },
+    }),
+  );
+  assert.throws(() =>
+    validateMcpEventDeclaration({
+      ...declaration,
+      definition: { ...declaration.definition, payloadSchema: schema },
+    }),
+  );
+  for (const invalid of [
+    { type: "object", properties: [] },
+    { type: "object", properties: { id: "string" } },
+    { type: "object", properties: {}, required: "id" },
+  ]) {
+    assert.throws(() =>
+      validateMcpEventDeclaration({
+        ...declaration,
+        definition: { ...declaration.definition, inputSchema: invalid },
+      }),
+    );
   }
-  assert.throws(() => validateMcpEventDeclaration({ ...declaration, definition: { ...declaration.definition, name: "other.update" } }));
+  assert.throws(() =>
+    validateMcpEventDeclaration({
+      ...declaration,
+      definition: { ...declaration.definition, name: "other.update" },
+    }),
+  );
 });
 test("generator detects drift, missing builds, invalid exports and duplicate names", async () => {
   const tempRoot = tmpdir();
   const root = await mkdtemp(join(tempRoot, "mcp-catalog-"));
   try {
     await mkdir(join(root, "packages/sample/src"), { recursive: true });
-    await writeFile(join(root, "packages/sample/package.json"), JSON.stringify({ name: "@relayfile/adapter-sample", type: "module" }));
+    await writeFile(
+      join(root, "packages/sample/package.json"),
+      JSON.stringify({ name: "@relayfile/adapter-sample", type: "module" }),
+    );
     let generation = await generateMcpEventCatalog(root);
-    assert.deepEqual(generation.adaptersWithoutMcpEvents, ["@relayfile/adapter-sample"]);
+    assert.deepEqual(generation.adaptersWithoutMcpEvents, [
+      "@relayfile/adapter-sample",
+    ]);
     await writeMcpEventCatalog({ repoRoot: root });
     await writeMcpEventCatalog({ repoRoot: root, check: true });
-    await writeFile(join(root, "packages/core/src/mcp-events/catalog.generated.ts"), "stale");
-    await assert.rejects(writeMcpEventCatalog({ repoRoot: root, check: true }), /out of sync/);
-    await writeFile(join(root, "packages/sample/src/mcp-events.ts"), "declaration");
+    await writeFile(
+      join(root, "packages/core/src/mcp-events/catalog.generated.ts"),
+      "stale",
+    );
+    await assert.rejects(
+      writeMcpEventCatalog({ repoRoot: root, check: true }),
+      /out of sync/,
+    );
+    await writeFile(
+      join(root, "packages/sample/src/mcp-events.ts"),
+      "declaration",
+    );
     await assert.rejects(generateMcpEventCatalog(root), /Build/);
     await mkdir(join(root, "packages/sample/dist"));
-    const descriptor = JSON.stringify({ providerId: "sample", revision: 1, definition: declaration.definition });
+    const descriptor = JSON.stringify({
+      providerId: "sample",
+      revision: 1,
+      definition: declaration.definition,
+    });
     const source = `const declaration = ${descriptor}; for (const key of ["parseArguments","normalize","matches","summarize","sourceId","detail","payload"]) declaration[key] = () => null; export const mcpEvents = [declaration];`;
     await writeFile(join(root, "packages/sample/dist/mcp-events.js"), source);
     generation = await generateMcpEventCatalog(root);
-    assert.deepEqual(generation.catalog, [{ providerId:"sample",revision:1,packageName:"@relayfile/adapter-sample",definition:declaration.definition }]);
+    assert.deepEqual(generation.catalog, [
+      {
+        providerId: "sample",
+        revision: 1,
+        packageName: "@relayfile/adapter-sample",
+        definition: declaration.definition,
+      },
+    ]);
     const version = generation.catalogVersion;
-    await writeMcpEventCatalog({repoRoot:root});
-    await writeMcpEventCatalog({repoRoot:root,check:true});
-    const json = JSON.parse(await readFile(join(root,"packages/core/src/mcp-events/catalog.generated.json"),"utf8"));
-    assert.deepEqual(json.catalog,generation.catalog);
-    assert.equal(json.catalogVersion,version);
-    const ts = await readFile(join(root,"packages/core/src/mcp-events/catalog.generated.ts"),"utf8");
+    await writeMcpEventCatalog({ repoRoot: root });
+    await writeMcpEventCatalog({ repoRoot: root, check: true });
+    const json = JSON.parse(
+      await readFile(
+        join(root, "packages/core/src/mcp-events/catalog.generated.json"),
+        "utf8",
+      ),
+    );
+    assert.deepEqual(json.catalog, generation.catalog);
+    assert.equal(json.catalogVersion, version);
+    const ts = await readFile(
+      join(root, "packages/core/src/mcp-events/catalog.generated.ts"),
+      "utf8",
+    );
     assert.ok(ts.includes('"sample.updated"'));
     assert.ok(ts.includes(version));
-    await mkdir(join(root,"packages/duplicate/src"),{recursive:true});
-    await mkdir(join(root,"packages/duplicate/dist"));
-    await writeFile(join(root,"packages/duplicate/package.json"),JSON.stringify({name:"@relayfile/adapter-duplicate",type:"module"}));
-    await writeFile(join(root,"packages/duplicate/src/mcp-events.ts"),"declaration");
-    await writeFile(join(root,"packages/duplicate/dist/mcp-events.js"),source);
+    await mkdir(join(root, "packages/duplicate/src"), { recursive: true });
+    await mkdir(join(root, "packages/duplicate/dist"));
+    await writeFile(
+      join(root, "packages/duplicate/package.json"),
+      JSON.stringify({ name: "@relayfile/adapter-duplicate", type: "module" }),
+    );
+    await writeFile(
+      join(root, "packages/duplicate/src/mcp-events.ts"),
+      "declaration",
+    );
+    await writeFile(
+      join(root, "packages/duplicate/dist/mcp-events.js"),
+      source,
+    );
     await assert.rejects(generateMcpEventCatalog(root), /Duplicate MCP event/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

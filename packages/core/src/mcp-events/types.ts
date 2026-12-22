@@ -43,30 +43,59 @@ export interface McpEventCatalogEntry {
   packageName: string;
   definition: McpEventDefinition;
 }
-export function defineMcpEvent(input: Omit<McpEventDeclaration, "summarize" | "sourceId" | "detail" | "payload">): McpEventDeclaration {
+export function defineMcpEvent(
+  input: Omit<
+    McpEventDeclaration,
+    "summarize" | "sourceId" | "detail" | "payload"
+  >,
+): McpEventDeclaration {
   return {
     ...input,
-    summarize: event => shortSummary(String(event.data.summary ?? "")),
-    sourceId: event => event.sourceId,
-    detail: event => event.detail,
-    payload: (event, agent) => ({ ...event.data, summary: shortSummary(String(event.data.summary ?? "")), agent }),
+    summarize: (event) => shortSummary(String(event.data.summary ?? "")),
+    sourceId: (event) => event.sourceId,
+    detail: (event) => event.detail,
+    payload: (event, agent) => ({
+      ...event.data,
+      summary: shortSummary(String(event.data.summary ?? "")),
+      agent,
+    }),
   };
 }
 export function shortSummary(value: string): string {
   const flat = value.replace(/\s+/g, " ").trim();
-  return flat.length <= 200 ? flat : `${flat.slice(0, 199)}…`;
+  return truncateEventText(flat, 200);
 }
 /** Deterministic JSON for JSON-compatible provider payloads. */
 export function canonicalEventJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalEventJson).join(",")}]`;
+  if (Array.isArray(value))
+    return `[${value.map(canonicalEventJson).join(",")}]`;
   if (value && typeof value === "object") {
     const record = value as McpEventRecord;
-    return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalEventJson(record[key])}`).join(",")}}`;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalEventJson(record[key])}`)
+      .join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
 }
 /** Matches existing cloud source IDs; Web Crypto works in Node and Workers. */
 export async function eventHash(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Bound UTF-16 storage length without introducing a lone surrogate. */
+export function truncateEventText(value: string, maxLength: number): string {
+  if (!Number.isSafeInteger(maxLength) || maxLength < 1)
+    throw new Error("maxLength must be a positive integer");
+  if (value.length <= maxLength) return value;
+  let cut = value.slice(0, maxLength - 1);
+  const last = cut.charCodeAt(cut.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
+  return `${cut}…`;
 }
