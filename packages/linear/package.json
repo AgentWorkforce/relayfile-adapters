@@ -1,6 +1,6 @@
 {
   "name": "@relayfile/adapter-linear",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Linear adapter bootstrap package for Relayfile",
   "type": "module",
   "sideEffects": false,
@@ -71,7 +71,7 @@
     "directory": "packages/linear"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.12.0"
+    "@relayfile/adapter-core": "^0.12.1"
   },
   "peerDependencies": {
     "@relayfile/sdk": ">=0.6.0 <1"

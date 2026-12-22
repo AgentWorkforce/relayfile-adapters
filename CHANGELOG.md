@@ -4,6 +4,19 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+## [adapters-r196] - 2026-12-22
+
+### Published packages
+
+- `@relayfile/adapter-core@0.12.1`
+- `@relayfile/adapter-github@0.9.1`
+- `@relayfile/adapter-gitlab@0.8.1`
+- `@relayfile/adapter-jira@0.7.1`
+- `@relayfile/adapter-linear@0.7.1`
+- `@relayfile/adapter-notion@0.8.1`
+- `@relayfile/adapter-slack@0.8.1`
+- `@relayfile/mcp-events@0.3.1`
+
 ### Fixed
 
 - `@relayfile/adapter-core` exports the 4,096-character record-reference URL limit and omits longer display links during projection, marking the envelope while preserving identity and full detail.
