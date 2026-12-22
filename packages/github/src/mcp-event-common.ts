@@ -1,6 +1,7 @@
 import {
   boundedMcpEventDetail,
   EVENT_LIMITS,
+  exceededMcpEventDetailLimit,
   eventHash,
   canonicalEventJson,
   shortSummaryWithTruncation,
@@ -160,11 +161,16 @@ export async function sourceIdOf(input: GitHubWebhookInput): Promise<string> {
 export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }>(
   event: T,
 ): Omit<T, "detail"> & { detail: Record<string, unknown> } {
-  const selected: Record<string, unknown> = { ...event.detail };
+  if (!exceededMcpEventDetailLimit(event.detail)) return event;
+  const { truncated: previousTruncation, ...selected } = event.detail;
+  const bodyTexts: string[] = [];
   for (const key of ["pullRequest", "issue", "review", "comment", "headCommit"]) {
     const value = record(selected[key]);
     if (value) {
       const { body, message, ...metadata } = value;
+      for (const text of [body, message]) {
+        if (typeof text === "string" && text.length > 0) bodyTexts.push(text);
+      }
       // Preserve absence/empty-message evidence without repeating large bodies.
       selected[key] = { ...metadata,
         ...(body === null || body === "" ? { body } : {}),
@@ -192,17 +198,23 @@ export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }
     ? (primary ?? "").slice(0, EVENT_LIMITS.detailBytes)
       + (parentText?.slice(0, Math.max(0, EVENT_LIMITS.detailBytes - primaryLength)) ?? "")
     : null;
-  const detail = boundedMcpEventDetail(candidate, (boundedText, truncated) => {
-    if (!truncated) return event.detail;
+  const otherTextLost = bodyTexts.some(text => text !== primary && text !== parentText);
+  // Try the deduplicated record before cutting text. A shape change alone is
+  // not content loss: every distinct body still lives under text or its parent.
+  const detail = boundedMcpEventDetail(candidate, (boundedText) => {
     const value = boundedText ?? "";
+    const primaryText = primary === null ? null : value.slice(0, primaryLength);
+    const retainedParent = parentText === null ? null : value.slice(primaryLength);
+    const contentLost = previousTruncation === true || otherTextLost
+      || primaryText !== primary || retainedParent !== parentText;
     return {
       ...selected,
-      text: primary === null ? null : value.slice(0, primaryLength),
+      text: primaryText,
       ...(parentKey ? { [parentKey]: {
         ...record(selected[parentKey]),
-        [parentBodyKey]: value.slice(primaryLength),
+        [parentBodyKey]: retainedParent,
       } } : {}),
-      truncated: true,
+      ...(contentLost ? { truncated: true } : {}),
     };
   });
   return { ...event, detail };

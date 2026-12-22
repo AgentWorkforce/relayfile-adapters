@@ -7,7 +7,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 ### Fixed
 
 - `@relayfile/adapter-core` exports the 4,096-character record-reference URL limit and omits longer display links during projection, marking the envelope while preserving identity and full detail.
-- `@relayfile/adapter-github` bounds full MCP detail by serialized bytes while preserving identifiers, links and matching fields.
+- `@relayfile/adapter-github` bounds full MCP detail by serialized bytes while preserving identifiers, links and matching fields; parent descriptions survive review/comment reads, and deduplication alone does not claim content loss.
 - `@relayfile/adapter-slack` bounds MCP message detail and keeps whitespace-only messages with a non-empty summary.
 - `@relayfile/adapter-core` enforces the envelope JSON depth bound for detail, retaining independent detail and envelope markers.
 - `@relayfile/adapter-jira` uses flat marked detail for ADF records that exceed the envelope nesting limit.

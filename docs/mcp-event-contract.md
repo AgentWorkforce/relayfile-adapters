@@ -387,7 +387,8 @@ Jira action correction described above.
 GitHub and Slack use the same `boundedMcpEventDetail` helper as the other
 providers. GitHub retains its full structured read when it fits. Its selected
 snapshot keeps all identity, link and matching metadata. Repeated bodies are
-deduplicated into bounded primary `text`. Distinct parent description text uses
+deduplicated into bounded primary `text`. Deduplication alone does not set
+`detail.truncated` when every distinct text still fits. Distinct parent description text uses
 the remaining budget under its original `pullRequest.body` or `issue.body` key;
 it never becomes a review/comment message. A null or empty primary stays so,
 including an approval with no message.

@@ -122,7 +122,7 @@ for (const name of ["github.pull_request", "slack.message.created"]) {
     assert.notEqual(full.detail.truncated, true);
     assert.equal(full.detail.text, exact);
     const above = await envelope(name, args, source(exact + "文"));
-    assert.equal(above.event.detail.truncated, true);
+    assert.equal(above.event.detail.truncated === true, name === "slack.message.created");
     assert.equal(Object.hasOwn(above.wire, "truncated"), name === "slack.message.created");
     assert.ok((exact + "文").startsWith(String(above.event.detail.text)));
     assert.equal(new TextDecoder().decode(new TextEncoder().encode(String(above.event.detail.text))), above.event.detail.text);
@@ -169,5 +169,54 @@ test("GitHub approvals retain bounded parent context without turning it into rev
     assert.equal((event.detail.review as Record<string, unknown>).id, 7);
     assert.equal(event.detail.truncated, true);
     assert.equal(Object.hasOwn(wire, "truncated"), false);
+  }
+});
+
+
+test("GitHub deduplicates full bodies before claiming content was truncated", async () => {
+  for (const name of ["github.pull_request", "github.issue", "github.branch"]) {
+    const [, args, make] = fixtures.find(([eventName]) => eventName === name)!;
+    for (const text of ["x".repeat(33000), "x".repeat(64000), "文".repeat(12000)]) {
+      const { event } = await envelope(name, args, make(text));
+      assert.equal(event.detail.text, text);
+      assert.equal(Object.hasOwn(event.detail, "truncated"), false);
+    }
+  }
+});
+
+test("GitHub comments retain distinct parent context on every supported route", async () => {
+  for (const [name, kind, parentKey] of [
+    ["github.pull_request", "pull_request_review", "pullRequest"],
+    ["github.pull_request", "pull_request_review_comment", "pullRequest"],
+    ["github.pull_request", "issue_comment", "pullRequest"],
+    ["github.issue", "issue_comment", "issue"],
+  ]) {
+    for (const [parentBody, primary, shortened] of [
+      ["文".repeat(22500), "OK", true],
+      ["p".repeat(30000), "c".repeat(20000), false],
+    ] as const) {
+      const action = kind === "pull_request_review" ? "submitted" : "created";
+      const parent = { number: 1, body: parentBody, html_url: "https://github.com/acme/api/issues/1",
+        ...(name === "github.pull_request" && kind === "issue_comment" ? { pull_request: {} } : {}) };
+      const payload = { repository: { full_name: "acme/api" }, action,
+        ...(kind.startsWith("pull_request") ? { pull_request: parent } : { issue: parent }),
+        [kind === "pull_request_review" ? "review" : "comment"]: {
+          id: 7, state: "approved", body: primary, html_url: "https://github.com/acme/api/comment/7",
+        },
+      };
+      const { event } = await envelope(name, { repo: "acme/api" }, input(`${kind}.${action}`, payload));
+      const retained = event.detail[parentKey] as Record<string, unknown>;
+      assert.equal(event.detail.text, primary);
+      assert.equal(typeof retained.body, "string");
+      assert.ok(parentBody.startsWith(String(retained.body)));
+      if (shortened) assert.ok(String(retained.body).length > 0 && String(retained.body).length < parentBody.length);
+      else assert.equal(retained.body, parentBody);
+      assert.equal(event.detail.truncated === true, shortened);
+      assert.equal(retained.number, 1);
+      assert.equal(retained.url, parent.html_url);
+      const subject = event.detail[kind === "pull_request_review" ? "review" : "comment"] as Record<string, unknown>;
+      assert.equal(subject.id, 7);
+      assert.equal(subject.url, "https://github.com/acme/api/comment/7");
+    }
   }
 });
