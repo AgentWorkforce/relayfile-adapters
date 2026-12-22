@@ -4,6 +4,11 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Added
+
+- `@relayfile/mcp-events` declares `github.workflow_run` for completed Actions run attempts, with exact SHA/repository selectors, separate delivery and work identities, bounded metadata reads and explicit timestamp provenance.
+- `@relayfile/adapter-core` includes declarations owned by the aggregate package in generated discovery without adding a self-dependency; event occurrences may carry an optional work `recordRef`.
+
 ### Fixed
 
 - `@relayfile/adapter-github` dates deleted issues and comments by a valid caller arrival timestamp, or leaves occurrence time unknown for the receiving host, preserving source identity and original provider dates in detail.

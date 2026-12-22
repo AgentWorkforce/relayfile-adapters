@@ -6,4 +6,5 @@ import { mcpEvents as provider2 } from "@relayfile/adapter-jira/mcp-events";
 import { mcpEvents as provider3 } from "@relayfile/adapter-linear/mcp-events";
 import { mcpEvents as provider4 } from "@relayfile/adapter-notion/mcp-events";
 import { mcpEvents as provider5 } from "@relayfile/adapter-slack/mcp-events";
-export const MCP_EVENT_DECLARATIONS = [...provider0, ...provider1, ...provider2, ...provider3, ...provider4, ...provider5] as const satisfies readonly McpEventDeclaration[];
+import { mcpEvents as provider6 } from "./mcp-events.js";
+export const MCP_EVENT_DECLARATIONS = [...provider0, ...provider1, ...provider2, ...provider3, ...provider4, ...provider5, ...provider6] as const satisfies readonly McpEventDeclaration[];

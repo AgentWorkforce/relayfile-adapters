@@ -130,6 +130,7 @@ for both live delivery and replay.
 | `github.pull_request` | required `repo`; optional `pullNumber`, `events`, `actions` | Raw normalized GitHub webhook, including repository and PR/review/comment. `closed` matches merged PRs. |
 | `github.issue` | required `repo`; optional `issueNumber`, `actions`, `labels` (any label) | Plain issue or issue-comment webhook. PR comments belong only to `github.pull_request`; a removed label still matches. |
 | `github.branch` | required `repo`; optional exact `branch` or `branchPrefix`, `actions` | Branch `push` events with `created`/`updated`/`deleted`; tags are ignored. Default is created only; `updated` opts into pushes to existing branches. Wake data includes `previousSha`. |
+| `github.workflow_run` | required `repo`; optional `headRepo`, full `headSha`, exact `branch` or `branchPrefix`, `workflowId`, `runId`, `runAttempt` (requires runId), `conclusions` | Completed `workflow_run` webhook snapshot only. Owned by `@relayfile/mcp-events`; logs, inputs and artifacts are excluded. |
 | `slack.message.created` | required `channel`; optional `mention: true`, `connectionId` | Adapter-normalized message record and top-level `eventType` of `message.created`, `app.mention` or native `app_mention`. |
 | `notion.page.updated` | `page` (UUID or Notion URL) or `database` (UUID) required; optional `connectionId`; page + database means AND | Fetched page record with upstream `eventType`; pass `timestamp` when edit time is absent. Created, edited, moved and restored notifications are supported; deletions and lock/unlock notices are ignored. |
 | `linear.issue`, `linear.comment` | `issue` or `project` required; optional `actions`, `connectionId` | Linear webhook envelope retaining `data`. Actions: create, update, remove. |
@@ -180,6 +181,72 @@ creation date. Original provider timestamps remain in detail, and source IDs and
 matching fields stay unchanged. This uses the existing `Date | null` contract;
 branch deletion behavior is unchanged: an integer `repository.pushed_at` supplies
 the occurrence time, otherwise it is `null` for the host to assign.
+
+### Completed GitHub workflow run attempts
+
+`github.workflow_run` revision 1 is owned by `packages/mcp-events/src/mcp-events.ts`.
+The generator imports that package's local declarations through a relative
+module rather than a self-dependency. The aggregate and core discovery snapshots
+include it alongside adapter-owned events. The `@relayfile/mcp-events/mcp-events`
+subpath exposes the local declaration, while the root registry includes all events.
+
+Only `workflow_run.completed` (or family `workflow_run` plus action `completed`)
+with run status `completed` produces an occurrence. Missing repo/repository ID,
+workflow/run ID, attempt or a malformed SHA produces none. IDs canonicalize as
+positive decimal strings of at most 20 digits; numeric inputs must be safe
+integers. Attempts are positive safe integers. SHA selectors require exactly 40
+hexadecimal characters and lowercase for equality; short SHAs and ref resolution
+are refused. Branch parsing reuses the existing GitHub branch conventions,
+preserving case, stripping `refs/heads/`, limiting names to 255 UTF-16 units and
+1,024 UTF-8 bytes. An exact branch and prefix cannot both be supplied. Repo
+parsing reuses the existing GitHub parser and case-insensitive comparison.
+`conclusions` accepts 1–20 trimmed, lowercased outcomes, deduplicated and sorted;
+omission matches every completed outcome. Other unknown arguments are refused.
+Selectors combine with AND; the conclusions list is any-of. Missing branch or
+head-repository metadata does not satisfy a corresponding selector.
+
+Known conclusions are success, failure, neutral, cancelled, skipped, timed_out,
+action_required, stale and startup_failure. A missing or new conclusion becomes
+`unknown`; it never implies success. A bounded raw conclusion remains in detail.
+Completion `updated_at` is used as a provider **update-time proxy**, not a
+guaranteed completion-time field. A calendar-invalid or absent value falls back
+to valid caller `input.timestamp`, then null for the host's stored initial
+arrival. Commit/start/creation dates never supply the completion occurrence.
+Detail records `occurredAtSource`, `sourceTimestamped`, original selected date
+strings and validity flags. Provider timestamp provenance stays separate from a
+host fallback, including during delayed processing and retry.
+
+Delivery `sourceId` uses the original delivery header, or the existing canonical
+payload hash convention when absent. Work identity is separate:
+`recordRef.id = github:workflow-run:<repositoryId>:<runId>:<runAttempt>`.
+It excludes SHA so a conflicting SHA for one work identity remains observable
+and must be validated by the consumer. Two delivery IDs can describe one work
+identity. A late earlier attempt remains a separate immutable occurrence;
+the package has no state and never identifies a latest/current attempt, replaces
+a snapshot, or merges conflicting SHAs. Hosts must pass the occurrence's work
+reference to projection instead of deriving it from the delivery sourceId.
+
+One run produces one occurrence, even with multiple PR associations. Selected
+associations validate the base repo and any authoritative URL, retain independent
+head/base SHAs, deduplicate by repo/number and sort by number. A run's tested SHA
+is never replaced by a PR's source SHA. An absent association is unknown, and a
+fork branch name alone proves no PR relationship. No PR lookup or fanout is
+performed. Raw PR/repository objects, commit messages/emails, job/step output,
+annotations, logs/URLs, artifacts/downloads, inputs, variables, credentials,
+signatures and arbitrary payload extensions are excluded from wake and detail.
+Retained provider metadata is untrusted data. This event never also normalizes
+as `github.pull_request`, `github.issue` or `github.branch`.
+
+Detail keeps the run/repository/workflow IDs, attempt, full tested SHA, normalized
+selectors, constructed attempt URL, work reference, source/delivery identity,
+time provenance and retained original date fields. Optional workflow name/path,
+actor logins and trigger/raw-conclusion strings may be omitted under the detail
+budget. At most 128 validated PR associations are retained; a smaller prefix
+is selected if needed for the 65,536-byte cap, with supplied/retained counts.
+`detail.truncated` marks that selection; a detail-only cut never marks the root.
+All current `EVENT_LIMITS` apply unchanged, with matching values never clipped.
+The host needs the `workflow_run` webhook and GitHub App Actions read permission;
+the package performs no network request or permission/subscription change.
 
 Notion detail keeps a selected page snapshot: content is capped at 64 KiB,
 large arbitrary properties are omitted, and `record.truncated` signals an

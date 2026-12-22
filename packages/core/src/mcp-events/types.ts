@@ -1,4 +1,4 @@
-import { MCP_EVENT_SUMMARY_MAX_CHARS } from "./limits.js";
+import { MCP_EVENT_SUMMARY_MAX_CHARS, type McpEventRecordRef } from "./limits.js";
 /** Runtime-neutral MCP event contract. No transport, database or mount access. */
 export type McpEventRecord = Record<string, unknown>;
 export interface McpEventInput {
@@ -13,6 +13,8 @@ export interface McpEventInput {
 }
 export interface McpEventOccurrence {
   sourceId: string;
+  /** Optional provider work identity, distinct from the delivery sourceId. */
+  recordRef?: McpEventRecordRef;
   /** Summary was shortened by the adapter. */
   summaryTruncated?: boolean;
   occurredAt: Date | null;

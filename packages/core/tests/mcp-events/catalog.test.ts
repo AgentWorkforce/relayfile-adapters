@@ -127,6 +127,31 @@ test("declarations supply thin inbox payload and separate detail", () => {
     }),
   );
 });
+test("package-owned declarations generate local imports without an aggregate self-dependency", async () => {
+  const root = await mkdtemp(join(tmpdir(), "mcp-local-catalog-"));
+  try {
+    for (const directory of ["packages/core", "packages/mcp-events/src", "packages/mcp-events/dist"]) await mkdir(join(root, directory), { recursive: true });
+    await writeFile(join(root, "packages/core/package.json"), JSON.stringify({ name: "@relayfile/adapter-core", version: "1.0.0" }));
+    await writeFile(join(root, "packages/mcp-events/package.json"), JSON.stringify({ name: "@relayfile/mcp-events", version: "0.1.0", type: "module" }));
+    await writeFile(join(root, "packages/mcp-events/src/mcp-events.ts"), "local declarations");
+    await assert.rejects(generateMcpEventCatalog(root), /Build @relayfile\/mcp-events/);
+    const descriptor = JSON.stringify({ providerId: declaration.providerId, revision: declaration.revision, nextSteps: declaration.nextSteps, sourceWebhookTypes: declaration.sourceWebhookTypes, filters: declaration.filters, definition: declaration.definition });
+    await writeFile(join(root, "packages/mcp-events/dist/mcp-events.js"), `const declaration = ${descriptor}; for (const key of ["parseArguments","normalize","matches","summarize","sourceId","detail","payload"]) declaration[key] = () => null; export const mcpEvents = [declaration];`);
+    const generated = await writeMcpEventCatalog({ repoRoot: root });
+    assert.equal(generated.catalog.length, 1);
+    assert.equal(generated.catalog[0]!.packageName, "@relayfile/mcp-events");
+    assert.deepEqual(generated.adaptersWithoutMcpEvents, []);
+    const registry = await readFile(join(root, "packages/mcp-events/src/registry.generated.ts"), "utf8");
+    assert.ok(registry.includes('from "./mcp-events.js"'));
+    assert.ok(!registry.includes('from "@relayfile/mcp-events/mcp-events"'));
+    const manifest = JSON.parse(await readFile(join(root, "packages/mcp-events/package.json"), "utf8"));
+    assert.deepEqual(manifest.dependencies, { "@relayfile/adapter-core": "1.0.0" });
+    await writeMcpEventCatalog({ repoRoot: root, check: true });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("generator detects drift, missing builds, invalid exports and duplicate names", async () => {
   const tempRoot = tmpdir();
   const root = await mkdtemp(join(tempRoot, "mcp-catalog-"));
