@@ -242,6 +242,7 @@ Both imports export `EVENT_LIMITS` with these exact bounds (byte limits use UTF-
 | `listItemBytes` | 256 |
 | `detailBytes` | 65536 |
 | `recordRefUrlChars` | 4096 UTF-16 code units, matching Control string length |
+| `jsonDepth` | 64 levels, with the envelope root at zero |
 
 Fields may contain strings, finite numbers, booleans, null, or flat string lists.
 The fields/detail byte limits measure serialized JSON. Matching fields are
@@ -270,9 +271,12 @@ projection, and retain its full URL in detail. The caller's reference/data/detai
 are not mutated. An absent reference remains absent. This follows #349's
 record-reference ruling and avoids a permanent 400 for an over-length display
 link. Reference identity and shape validation remain the host's responsibility.
-Any later host summary cut also sets that root marker. `detail.truncated` (or
-Notion's `detail.record.truncated`) is independent: leave it inside detail,
-and never OR a detail-only cut into the root marker.
+Normalizers also report `occurrence.detailTruncated` when a bounded read omits or
+shortens content. Projection includes this provenance in the root marker, per
+the patch ruling in #349. `detail.truncated` (or Notion's
+`detail.record.truncated`) stays inside detail as well. This supersedes the earlier
+rule that a detail-only cut did not mark the envelope. Any later host cut also
+sets the root marker.
 `projectFields` refuses an own `truncated` input key with TypeError before
 projection or quota checks, even if a filter references that key. The reserved
 marker is envelope metadata, never a provider field or evidence from detail.
@@ -377,6 +381,22 @@ edit time. Jira fallback identity excludes authentication/transport metadata and
 uses the recovered native action and occurrence time. Linear removals prefer
 native occurrence time; an explicit null project is unassigned and needs no
 lookup. Summary-truncation provenance is included in the current revisions:
-GitHub 2, Slack 3, Notion 5, Linear/Jira 4 and GitLab 3. Notion retains complete
+GitHub 3, Slack 4, Notion 6, Linear/Jira 5 and GitLab 4. Notion retains complete
 URLs; summary text, matching and source identity stay compatible except for the
 Jira action correction described above.
+
+
+GitHub and Slack use the same `boundedMcpEventDetail` helper as the other
+providers. GitHub retains its full structured read when it fits. Its selected
+snapshot keeps all identity, link and matching metadata; repeated `body` and
+`message` properties under pull request/issue/review/comment/head-commit objects
+are omitted, and one code-point-safe `text` contains the bounded primary body.
+Slack preserves every metadata key and bounds only `text`. Whitespace-only Slack
+messages remain events and receive the summary `New Slack message`.
+
+The detail limit counts the serialized wire value. It also reserves the envelope
+root when checking the 64-level JSON depth limit. A deeply nested Jira ADF record
+therefore uses the existing selected read with flattened text instead of carrying
+its raw `entity`; identifiers and selectors remain unchanged. Metadata alone that
+cannot fit still raises a terminal bound error. Full and selected records both
+report any content loss through the detail and root markers.

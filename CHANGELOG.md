@@ -4,6 +4,18 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Fixed
+
+- `@relayfile/adapter-core` exports the 4,096-character record-reference URL limit and omits longer display links during projection, marking the envelope while preserving identity and full detail.
+- `@relayfile/adapter-github` bounds full MCP detail by serialized bytes while preserving identifiers, links and matching fields.
+- `@relayfile/adapter-slack` bounds MCP message detail and keeps whitespace-only messages with a non-empty summary.
+- `@relayfile/adapter-core` enforces the envelope JSON depth bound for detail and reports detail truncation alongside summary and field omissions.
+- `@relayfile/adapter-jira` uses flat marked detail for ADF records that exceed the envelope nesting limit.
+- `@relayfile/adapter-linear` reports detail loss through the shared root-marker contract.
+- `@relayfile/adapter-notion` reports selected-record truncation through the root marker while preserving its detail marker.
+- `@relayfile/adapter-gitlab` reports bounded-detail truncation through the root marker.
+- `@relayfile/mcp-events` publishes the revised detail/reference limits and checks oversized and degenerate v2 envelopes for every event.
+
 ## [adapters-r194] - 2026-12-22
 
 ### Published packages
@@ -37,7 +49,6 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Fixed
 
-- `@relayfile/adapter-core` exports the 4,096-character record-reference URL limit and omits longer display links during projection, marking the envelope while preserving identity and full detail.
 - `@relayfile/adapter-core` refuses the reserved `truncated` provider field before MCP envelope projection, keeping the root marker outside matching fields and quotas.
 - `@relayfile/adapter-jira` reports edits to already-completed issues as updates when their changelog contains no status or resolution transition.
 - `@relayfile/adapter-core` raises MCP lists to 128 items and projects over-length non-matching display strings out of fields while retaining full detail and matching values.

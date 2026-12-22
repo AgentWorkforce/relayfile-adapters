@@ -156,6 +156,7 @@ export const RELAY_CONTROL_FIXTURE = {
     "listItems": 128,
     "listItemBytes": 256,
     "detailBytes": 65536,
-    "recordRefUrlChars": 4096
+    "recordRefUrlChars": 4096,
+    "jsonDepth": 64
   }
 } as const;

@@ -1,3 +1,4 @@
+import { boundedGitHubEvent } from "./mcp-event-common.js";
 export {
   GitHubEventArgumentError,
   type GitHubEvent,
@@ -10,7 +11,6 @@ import {
   defineMcpEvent,
   eventHash,
   shortSummaryWithTruncation,
-  truncateEventText,
 } from "@relayfile/adapter-core/mcp-events";
 
 // github.pull_request: GitHub pull request activity as an MCP Event.
@@ -41,7 +41,6 @@ export type GitHubPullRequestKind = (typeof GITHUB_PULL_REQUEST_KINDS)[number];
 
 const SUMMARY_CHARS = 200;
 /** Bodies kept in an event's detail; a longer one is cut, and GitHub holds the rest. */
-const BODY_CHARS = 16_000;
 const REPO_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const ACTION_PATTERN = /^[a-z_]{1,40}$/;
 
@@ -250,6 +249,7 @@ export type GitHubWebhookInput = {
 export type GitHubPullRequestEvent = {
   sourceId: string;
   summaryTruncated?: boolean;
+  detailTruncated?: boolean;
   occurredAt: Date | null;
   match: GitHubPullRequestMatchFields;
   /** The thin event payload, without `agent` (added per inbox). */
@@ -270,11 +270,7 @@ const id = (value: unknown): string | number | null =>
     ? (value as string | number)
     : null;
 const body = (value: unknown): string | null =>
-  typeof value === "string"
-    ? value.length > BODY_CHARS
-      ? truncateEventText(value, BODY_CHARS)
-      : value
-    : null;
+  typeof value === "string" ? value : null;
 const login = (value: unknown) => text(record(value)?.login);
 
 /** JSON with object keys sorted, so equal payloads hash equally whatever their key order. */
@@ -389,7 +385,7 @@ export async function githubPullRequestEventFrom(
     : `github:${(await eventHash(canonicalJson([input.eventType, payload]))).slice(0, 40)}`;
   const head = record(pullRequest?.head);
   const base = record(pullRequest?.base);
-  return {
+  return boundedGitHubEvent({
     summaryTruncated,
     sourceId,
     occurredAt:
@@ -476,7 +472,7 @@ export async function githubPullRequestEventFrom(
         ? { label: text(record(payload.label)!.name) }
         : {}),
     },
-  };
+  });
 }
 
 /** What get_event says to do with a github.pull_request event. */
@@ -485,7 +481,7 @@ export const GITHUB_PULL_REQUEST_NEXT_STEPS =
 
 export const githubPullRequestMcpEvent = defineMcpEvent({
   providerId: "github",
-  revision: 2,
+  revision: 3,
   nextSteps: GITHUB_PULL_REQUEST_NEXT_STEPS,
   sourceWebhookTypes: [...GITHUB_PULL_REQUEST_KINDS],
   filters: [

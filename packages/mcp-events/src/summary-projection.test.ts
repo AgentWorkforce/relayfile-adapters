@@ -46,7 +46,7 @@ for (const [name, make] of cases) {
   });
 }
 
-test("detail-only truncation does not mark the envelope; field omission still does", async () => {
+test("detail truncation is reported at the root without changing detail metadata", async () => {
   const entry = MCP_EVENT_REGISTRY.get("notion.page.updated")!;
   const occurrence = await entry.declaration.normalize(input("page.content_updated", {
     id: pageId, title: "Short", content: "😀".repeat(40000), last_edited_time: "2026-12-01T00:00:00Z",
@@ -54,6 +54,7 @@ test("detail-only truncation does not mark the envelope; field omission still do
   assert.ok(occurrence);
   assert.equal((occurrence.detail.record as Record<string, unknown>).truncated, true);
   assert.equal(occurrence.summaryTruncated, false);
-  assert.equal(entry.projectFields(occurrence.data, occurrence).truncated, false);
+  assert.equal(occurrence.detailTruncated, true);
+  assert.equal(entry.projectFields(occurrence.data, occurrence).truncated, true);
   assert.equal(entry.projectFields({ ...occurrence.data, url: "u".repeat(1025) }, occurrence).truncated, true);
 });

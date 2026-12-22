@@ -9,6 +9,7 @@ export const EVENT_LIMITS = Object.freeze({
   listItemBytes: 256,
   detailBytes: 65536,
   recordRefUrlChars: 4096,
+  jsonDepth: 64,
 });
 export const MCP_EVENT_SUMMARY_MAX_CHARS = 200;
 export type McpEventFieldValue = string | number | boolean | null | readonly string[];
@@ -20,13 +21,14 @@ export interface McpEventRecordRef {
 }
 export interface McpEventProjectionOptions {
   readonly summaryTruncated?: boolean;
+  readonly detailTruncated?: boolean;
   readonly recordRef?: McpEventRecordRef;
 }
 export interface McpEventFieldProjection {
   fields: McpEventFields;
   /** Projected reference when supplied; ids and paths are never cut or omitted. */
   recordRef?: McpEventRecordRef;
-  /** Send true at the envelope root, omit when false; detail.truncated is independent. */
+  /** Send true at the envelope root, omit when false; detail markers also remain inside detail. */
   truncated: boolean;
 }
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -50,7 +52,7 @@ export function projectMcpEventFields(
   if (Object.hasOwn(values, "truncated")) throw new TypeError("fields: truncated is reserved");
   const matching = new Set(entry.filters.flatMap(rule => [...rule.fields]));
   const fields: Record<string, unknown> = Object.create(null);
-  let truncated = presentation.summaryTruncated === true;
+  let truncated = presentation.summaryTruncated === true || presentation.detailTruncated === true;
   for (const [key, value] of Object.entries(values)) {
     if (!matching.has(key)) {
       if (["agent", "summary", "text"].includes(key)) continue;
@@ -103,6 +105,14 @@ export function exceededMcpEventDetailLimit(detail: unknown): string | null {
   try {
     const serialized = JSON.stringify(detail);
     if (serialized === undefined) return "detail: must be JSON serializable";
-    return exceedsBytes(serialized, EVENT_LIMITS.detailBytes) ? `detail: ${EVENT_LIMITS.detailBytes} bytes` : null;
+    if (exceedsBytes(serialized, EVENT_LIMITS.detailBytes)) return `detail: ${EVENT_LIMITS.detailBytes} bytes`;
+    // Inspect the bounded wire value, so cycles/toJSON and huge raw graphs cannot
+    // expand this walk. The envelope root consumes level zero; detail starts at one.
+    let level: unknown[] = [JSON.parse(serialized)];
+    for (let depth = 1; level.length; depth += 1) {
+      if (depth > EVENT_LIMITS.jsonDepth) return `detail: ${EVENT_LIMITS.jsonDepth} JSON levels including envelope`;
+      level = level.flatMap(value => value && typeof value === "object" ? Object.values(value) : []);
+    }
+    return null;
   } catch { return "detail: must be JSON serializable"; }
 }

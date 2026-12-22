@@ -1,4 +1,5 @@
 import {
+  boundedMcpEventDetail,
   eventHash,
   canonicalEventJson,
   shortSummaryWithTruncation,
@@ -21,6 +22,7 @@ export type GitHubWebhookInput = {
 export type GitHubEvent = {
   sourceId: string;
   summaryTruncated?: boolean;
+  detailTruncated?: boolean;
   occurredAt: Date | null;
   /** The thin event payload, without `agent` (added per inbox). Subscription filters read it. */
   data: Record<string, unknown> & { repo: string };
@@ -32,7 +34,6 @@ export class GitHubEventArgumentError extends Error {}
 
 export const SUMMARY_CHARS = 200;
 /** Bodies kept in an event's detail; a longer one is cut, and GitHub holds the rest. */
-const BODY_CHARS = 16_000;
 export const REPO_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const ACTION_PATTERN = /^[a-z_]{1,40}$/;
 
@@ -123,7 +124,7 @@ export const id = (value: unknown): string | number | null =>
     ? (value as string | number)
     : null;
 export const body = (value: unknown): string | null =>
-  typeof value === "string" ? truncate(value, BODY_CHARS) : null;
+  typeof value === "string" ? value : null;
 export const login = (value: unknown) => text(record(value)?.login);
 
 /** The webhook's repository as owner/name, or null when it has no usable one. */
@@ -153,4 +154,24 @@ export async function sourceIdOf(input: GitHubWebhookInput): Promise<string> {
   return input.deliveryId?.trim()
     ? `github:${input.deliveryId.trim()}`
     : `github:${(await eventHash(canonicalEventJson([input.eventType, input.payload]))).slice(0, 40)}`;
+}
+
+/** Bound one full GitHub detail record, retaining identity and link metadata. */
+export function boundedGitHubEvent<T extends { detail: Record<string, unknown> }>(
+  event: T,
+): Omit<T, "detail"> & { detail: Record<string, unknown>; detailTruncated: boolean } {
+  const selected: Record<string, unknown> = { ...event.detail };
+  for (const key of ["pullRequest", "issue", "review", "comment", "headCommit"]) {
+    const value = record(selected[key]);
+    if (value) {
+      // The selected read has one body (text), with every id/url/selector kept.
+      const { body: ignoredBody, message: ignoredMessage, ...metadata } = value;
+      selected[key] = metadata;
+    }
+  }
+  const text = typeof event.detail.text === "string" ? event.detail.text : null;
+  const detail = boundedMcpEventDetail(text, (text, truncated) => truncated
+    ? { ...selected, text, truncated: true }
+    : event.detail);
+  return { ...event, detail, detailTruncated: detail.truncated === true };
 }

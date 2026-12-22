@@ -1,4 +1,5 @@
 import {
+  boundedMcpEventDetail,
   defineMcpEvent,
   eventHash,
   shortSummaryWithTruncation,
@@ -142,6 +143,7 @@ export type SlackMessageInput = {
 export type SlackMessageCreatedEvent = {
   sourceId: string;
   summaryTruncated?: boolean;
+  detailTruncated?: boolean;
   occurredAt: Date | null;
   match: {
     channel: string;
@@ -196,11 +198,26 @@ export async function slackMessageCreatedEventFrom(
   const sourceId = `slack:${(await eventHash(sourceKey)).slice(0, 40)}`;
   const mention = eventType === "app_mention" || eventType === "app.mention";
   const connectionId = input.connectionId?.trim() || null;
-  const { summary, truncated: summaryTruncated } = summarize(
-    message ||
-      `${from ?? "someone"} posted in ${channelName ? `#${channelName}` : channel}`,
-  );
+  const summaryResult = summarize(message ||
+    `${from ?? "someone"} posted in ${channelName ? `#${channelName}` : channel}`);
+  const summary = summaryResult.summary || "New Slack message";
+  const summaryTruncated = summaryResult.truncated;
+  const detail = boundedMcpEventDetail(message, (boundedText, truncated) => ({
+    mention,
+    connectionId,
+    text: boundedText,
+    channel,
+    channelName,
+    messageId,
+    threadId: text(input.record.thread_ts),
+    from,
+    botId: text(input.record.bot_id),
+    deliveryId: input.deliveryId ?? null,
+    sourceTimestamped: slackTimestamp(text(input.record.ts)) !== null,
+    ...(truncated ? { truncated: true } : {}),
+  }));
   return {
+    detailTruncated: detail.truncated === true,
     summaryTruncated,
     sourceId,
     occurredAt:
@@ -217,19 +234,7 @@ export async function slackMessageCreatedEventFrom(
       from,
       summary,
     },
-    detail: {
-      mention,
-      connectionId,
-      text: message,
-      channel,
-      channelName,
-      messageId,
-      threadId: text(input.record.thread_ts),
-      from,
-      botId: text(input.record.bot_id),
-      deliveryId: input.deliveryId ?? null,
-      sourceTimestamped: slackTimestamp(text(input.record.ts)) !== null,
-    },
+    detail,
   };
 }
 
@@ -298,7 +303,7 @@ export const SLACK_MESSAGE_CREATED_NEXT_STEPS =
 export const slackMessageCreatedMcpEvent = Object.assign(
   defineMcpEvent({
     providerId: "slack",
-    revision: 3,
+    revision: 4,
     nextSteps: SLACK_MESSAGE_CREATED_NEXT_STEPS,
     upgradable: ["mention"],
     sourceWebhookTypes: ["message.created", "app.mention", "app_mention"],
