@@ -289,3 +289,13 @@ Jira comment activity uses the native comment action even when the legacy
 normalizer marks its completed parent issue as `comment.completed`. Detail reads
 retain normalized Linear previousData and Jira changelog metadata, while Jira ADF
 comment bodies are rendered as plain text in wake summaries.
+
+
+Jira webhook normalization keeps MCP parent context under `_webhook.issue`, so
+existing flat comment mirror paths remain stable. Native issue deletion wins
+over terminal-state inference, while actual terminal updates keep `completed`.
+Comment occurrence times use comment/envelope timestamps, never the parent issue's
+edit time. Jira fallback identity excludes authentication/transport metadata and
+uses the recovered native action and occurrence time. Linear removals prefer
+native occurrence time; an explicit null project is unassigned and needs no
+lookup. Linear and Jira declarations use revision 2 for these semantics.

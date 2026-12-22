@@ -172,3 +172,46 @@ test("Jira normalized records preserve changelog and render ADF comments", async
   } });
   assert.deepEqual(updatedIssue?.detail.changes, { items: ["change"] });
 });
+
+
+test("Jira comments use their own occurrence time and never their parent edit time", async () => {
+  const event = mcpEvents[1]!;
+  for (const action of ["created", "updated", "deleted"]) {
+    const occurrence = await event.normalize({ workspaceId: "w", eventType: `comment.${action}`, payload: {
+      comment: { id: "c", created: "2026-12-01T00:00:00Z" },
+      issue: { id: "i", fields: { updated: "2026-12-03T00:00:00Z" } },
+      timestamp: "2026-12-02T00:00:00Z",
+    } });
+    assert.equal(occurrence?.occurredAt?.toISOString(), "2026-12-02T00:00:00.000Z");
+  }
+  const created = await event.normalize({ workspaceId: "w", eventType: "comment.created", payload: {
+    comment: { id: "c", created: "2026-12-02T00:00:00Z" },
+    issue: { id: "i", fields: { updated: "2026-12-01T00:00:00Z" } },
+  } });
+  assert.equal(created?.occurredAt?.toISOString(), "2026-12-02T00:00:00.000Z");
+});
+
+
+test("Jira retry identity ignores transport metadata but distinguishes native facts", async () => {
+  const event = mcpEvents[1]!;
+  const make = (timestamp: string, iat: number) => ({ workspaceId: "w", eventType: "comment.completed", payload: {
+    id: "c", body: "Review", _webhook: { webhookEvent: "comment_updated", timestamp, issue: { id: "i" }, claims: { iat } },
+  } });
+  const first = await event.normalize(make("2026-12-01T00:00:00Z", 1));
+  const retry = await event.normalize(make("2026-12-01T00:00:00Z", 2));
+  const later = await event.normalize(make("2026-12-01T00:00:01Z", 2));
+  assert.ok(first && retry && later);
+  assert.equal(first.sourceId, retry.sourceId);
+  assert.notEqual(first.sourceId, later.sourceId);
+  const plain = await event.normalize({ ...make("2026-12-01T00:00:00Z", 1), eventType: "comment.updated", deliveryId: "fact" });
+  const inferred = await event.normalize({ ...make("2026-12-01T00:00:00Z", 2), deliveryId: "fact" });
+  assert.equal(plain?.sourceId, inferred?.sourceId);
+  const created = await mcpEvents[0]!.normalize({ workspaceId: "w", eventType: "issue.completed", deliveryId: "batch", payload: {
+    id: "i", _webhook: { webhookEvent: "jira:issue_created" },
+  } });
+  const deleted = await mcpEvents[0]!.normalize({ workspaceId: "w", eventType: "issue.completed", deliveryId: "batch", payload: {
+    id: "i", _webhook: { webhookEvent: "jira:issue_deleted" },
+  } });
+  assert.ok(created && deleted);
+  assert.notEqual(created.sourceId, deleted.sourceId);
+});

@@ -202,3 +202,44 @@ test("linear action filters reject non-string values", () => {
     }
   }
 });
+
+
+test("Linear removal uses occurrence time rather than the last entity edit", async () => {
+  for (const [kind, event] of [["issue", mcpEvents[0]], ["comment", mcpEvents[1]]] as const) {
+    const occurrence = await event.normalize({ workspaceId: "w", eventType: `${kind}.remove`, payload: {
+      data: { id: "record-1", updatedAt: "2026-12-01T00:00:00Z", createdAt: "2026-11-01T00:00:00Z", issueId: "issue-1" },
+      createdAt: "2026-12-02T00:00:00Z",
+    } });
+    assert.equal(occurrence?.occurredAt?.toISOString(), "2026-12-02T00:00:00.000Z");
+    const normalized = await event.normalize({ workspaceId: "w", eventType: `${kind}.remove`, payload: {
+      data: { id: "record-1", updatedAt: "2026-12-01T00:00:00Z", issueId: "issue-1" },
+      _webhook: { createdAt: "2026-12-03T00:00:00Z" },
+    } });
+    assert.equal(normalized?.occurredAt?.toISOString(), "2026-12-03T00:00:00.000Z");
+  }
+});
+
+test("Linear explicit null parent project context is unassigned without a lookup", async () => {
+  let lookups = 0;
+  for (const key of ["projectId", "project"]) {
+    const occurrence = await linearCommentMcpEvent.normalizeWithIssue({
+      workspaceId: "w", eventType: "comment.update", payload: {
+        data: { id: "c", issue: { id: "i", [key]: null } },
+      },
+    }, async () => { lookups++; return null; });
+    assert.ok(occurrence);
+    assert.equal(occurrence.data.projectId, null);
+    assert.equal(linearCommentMcpEvent.matches({ project: "p" }, occurrence.data), false);
+    assert.ok(linearCommentMcpEvent.matches({ issue: "i" }, occurrence.data));
+  }
+  assert.equal(lookups, 0);
+});
+
+
+test("Linear native input occurrence times distinguish otherwise identical facts", async () => {
+  const input = { workspaceId: "w", eventType: "issue.update", payload: { data: { id: "i" } } };
+  const first = await linearIssueMcpEvent.normalize({ ...input, timestamp: "2026-12-01T00:00:00Z" });
+  const second = await linearIssueMcpEvent.normalize({ ...input, timestamp: "2026-12-01T00:00:01Z" });
+  assert.ok(first && second);
+  assert.notEqual(first.sourceId, second.sourceId);
+});

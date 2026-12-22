@@ -1,3 +1,4 @@
+import type { ConnectionProvider, ProxyResponse } from "@relayfile/sdk";
 import { createHmac } from 'node:crypto';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -297,4 +298,66 @@ it('MCP comments on terminal parent issues retain the native comment action', as
     assert.deepEqual(occurrence.detail.changes, { items: [{ field: "body" }] });
     assert.equal(occurrence.occurredAt?.toISOString(), "2026-12-01T00:00:00.000Z");
   }
+});
+
+
+it('MCP issue activity recovers native deletion while keeping terminal updates', async () => {
+  const { jiraIssueMcpEvent } = await import('../mcp-events.js');
+  for (const [native, expected] of [['deleted', 'deleted'], ['created', 'created'], ['updated', 'completed']]) {
+    const normalized = normalizeJiraWebhook({
+      webhookEvent: `jira:issue_${native}`, timestamp: 1796083200000,
+      issue: { id: '10001', key: 'ENG-42', fields: {
+        updated: '2026-11-01T00:00:00Z', status: { name: 'Done', statusCategory: { key: 'done' } },
+      } },
+    }, {
+      config: { sharedSecret: SHARED_SECRET }, headers: { authorization: `JWT ${signJwt()}` },
+      method: METHOD, nowSeconds: NOW, path: PATH, query: QUERY,
+    });
+    const occurrence = await jiraIssueMcpEvent.normalize({ ...normalized, workspaceId: 'w' });
+    assert.ok(occurrence);
+    assert.equal(occurrence.data.action, expected);
+    assert.ok(jiraIssueMcpEvent.matches({ issue: 'ENG-42', actions: [expected] }, occurrence.data));
+    if (native === 'deleted') assert.equal(occurrence.occurredAt?.toISOString(), '2026-12-01T00:00:00.000Z');
+  }
+});
+
+it('MCP parent context preserves existing VFS comment paths and retry identity', async () => {
+  const { JiraAdapter } = await import('../jira-adapter.js');
+  const { jiraCommentMcpEvent } = await import('../mcp-events.js');
+  const writes: string[] = [], deletes: string[] = [];
+  const provider: ConnectionProvider = {
+    name: 'jira', async proxy<T = unknown>(): Promise<ProxyResponse<T>> { return { status: 200, headers: {}, data: {} as T }; },
+    async healthCheck() { return true; },
+  };
+  const adapter = new JiraAdapter({
+    async writeFile(input) { writes.push(input.path); return { created: true }; },
+    async deleteFile(input) { deletes.push(input.path); },
+  }, provider, { connectionId: 'c' });
+  let firstIdentity: string | undefined;
+  for (const action of ['created', 'updated', 'deleted']) {
+    const payload = { webhookEvent: `comment_${action}`, timestamp: 1796083200000,
+      comment: { id: '9001', body: 'Review me' },
+      issue: { id: '10001', key: 'ENG-42', fields: { project: { id: 'p' } } },
+    };
+    for (const offset of [0, 1]) {
+      const normalized = normalizeJiraWebhook(payload, {
+        config: { sharedSecret: SHARED_SECRET }, headers: { authorization: `JWT ${signJwt({ iat: NOW + offset })}` },
+        method: METHOD, nowSeconds: NOW + 1, path: PATH, query: QUERY,
+      });
+      assert.equal(normalized.payload.issue, undefined);
+      assert.deepEqual((normalized.payload._webhook as Record<string, unknown>).issue, payload.issue);
+      const occurrence = await jiraCommentMcpEvent.normalize({ ...normalized, workspaceId: 'w' });
+      assert.ok(occurrence);
+      assert.ok(jiraCommentMcpEvent.matches({ project: 'p' }, occurrence.data));
+      if (offset === 0) firstIdentity = occurrence.sourceId;
+      else assert.equal(occurrence.sourceId, firstIdentity);
+      if (offset === 0) {
+        const result = await adapter.ingestWebhook('w', normalized);
+        assert.deepEqual(result.errors, []);
+        assert.deepEqual(result.paths, ['/jira/comments/9001.json']);
+      }
+    }
+  }
+  assert.deepEqual(writes, ['/jira/comments/9001.json', '/jira/comments/9001.json']);
+  assert.deepEqual(deletes, ['/jira/comments/9001.json']);
 });
