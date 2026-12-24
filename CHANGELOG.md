@@ -13,6 +13,10 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 - `@relayfile/adapter-core` no longer contains the docs-to-spec tooling or its `cheerio` dependency (and so no longer installs `css-what`, `domutils` or `parse5`). The `@relayfile/adapter-core/docs` subpath and the `docs-to-spec`, `docs-update` and `docs-check` CLI commands moved to `@relayfile/docs-to-spec`. Mappings with `adapter.source.docs` still load through `generate`, `validate` and `loadServiceSpecFromMapping`, but only when `@relayfile/docs-to-spec` is installed. Docs config and extraction types are still exported from the root entry.
 - `@relayfile/adapter-core` no longer installs `@scalar/postman-to-openapi` or `ajv`. Mappings with `source.postman` now need `npm install @scalar/postman-to-openapi@^0.6.0` (an optional peer dependency), and `validateMcpEventDeclaration` / the MCP event catalog generator need `ajv`; both fail with an error naming the package. Runtime entry points are unaffected.
 
+### Security
+
+- `@relayfile/adapter-core` requires `minimatch` 11.0.10 or later and `yaml` 2.8.3 or later, so installs can no longer resolve the versions affected by GHSA-3924-r96c-gp9w, GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 and GHSA-48c2-rrv3-qjmp.
+
 ## [adapters-r198] - 2026-12-22
 
 ### Published packages

@@ -22,7 +22,7 @@ Introduce **title-based slugification** as an optional secondary segment in path
 1. **Prefer title over ID when available.** If a page, issue, PR, channel, etc. has a title/name, use a slugified version of it.
 2. **Preserve the ID for uniqueness.** When two objects share the same slug, append a short hash of the original ID to disambiguate: `my-page-title--a1b2c3d4.json`.
 3. **Never use raw IDs as the primary segment** for user-facing objects (pages, issues, PRs, channels). IDs are still used for internal objects (blocks, comments, reactions) where no title exists.
-4. **Slug format:** lowercase, hyphenated, stripped of special chars. Extracted from the `slugify()` utility in `packages/core/src/docs/mapping-generator.ts` (lines 140-146), or a compatible equivalent.
+4. **Slug format:** lowercase, hyphenated, stripped of special chars. Extracted from the `slugify()` utility in `packages/docs-to-spec/src/mapping-generator.ts` (lines 140-146), or a compatible equivalent.
 5. **Keep the `meta.json` / `content.md` structure** — this only changes the directory/file name, not the internal structure of what's stored.
 
 ## Slugify Algorithm

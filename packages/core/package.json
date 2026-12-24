@@ -92,8 +92,8 @@
     }
   },
   "dependencies": {
-    "minimatch": "^11.0.9",
-    "yaml": "^2.8.1"
+    "minimatch": "^11.0.10",
+    "yaml": "^2.8.3"
   },
   "devDependencies": {
     "@relayfile/sdk": "^0.6.0",

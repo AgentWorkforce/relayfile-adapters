@@ -14,7 +14,7 @@ Once generated, specs feed into existing adapter-core pipeline (spec loaders, Sc
 ## File Tree
 
 ```
-src/docs/
+src/
 ├── crawler.ts          # Fetch + extract doc pages (cheerio)
 ├── extractor.ts        # LLM-based API structure extraction
 ├── generator.ts        # ExtractedAPI → OpenAPI 3.0 YAML
@@ -24,7 +24,7 @@ src/docs/
 └── types.ts            # DocPage, ExtractedAPI, etc.
 ```
 
-## Types (src/docs/types.ts)
+## Types (src/types.ts; config and extraction types come from adapter-core)
 
 ```typescript
 export interface DocPage { url: string; title: string; content: string; }
@@ -121,8 +121,8 @@ adapter:
 
 - **Trigger:** `workflow_dispatch` (manual) + optional cron (adapter owner adds)
 - Only runs if `sync.trigger` configured in mapping YAML
-- Step 1: `docs-check` (cheap hash/rss/release check) → exit 0 if unchanged
-- Step 2: If changed → `docs-update` → open PR with spec diff
+- Step 1: `docs-to-spec check` (cheap hash/rss/release check) → exit 0 if unchanged
+- Step 2: If changed → `docs-to-spec update` → open PR with spec diff
 - Zero cost when docs haven't changed
 
 ## Dependencies (additions to package.json)
@@ -131,7 +131,7 @@ adapter:
 "cheerio": "^1.0.0"   // HTML parsing + content extraction
 ```
 
-LLM calls use native `fetch` against provider APIs — no SDK dependency in core.
+LLM calls use native `fetch` against provider APIs — no SDK dependency.
 
 ## Extraction Prompt Pattern
 
