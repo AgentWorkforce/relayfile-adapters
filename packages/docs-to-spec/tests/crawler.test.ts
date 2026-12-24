@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocsCrawler } from "@relayfile/adapter-core/docs";
+import { DocsCrawler } from "../src/index.js";
 
 test("DocsCrawler extracts main content and follows next links", async () => {
   const responses = new Map<string, string>([

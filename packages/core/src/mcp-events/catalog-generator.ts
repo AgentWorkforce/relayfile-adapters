@@ -35,6 +35,7 @@ export async function generateMcpEventCatalog(repoRoot?: string) {
         "@relayfile/adapter-core",
         "@relayfile/webhook-server",
         "@relayfile/relay-helpers",
+        "@relayfile/docs-to-spec",
       ].includes(pkg.name)
     )
       continue;

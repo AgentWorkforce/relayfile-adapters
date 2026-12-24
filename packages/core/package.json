@@ -45,10 +45,6 @@
       "default": "./dist/src/inbound/index.js"
     },
     "./package.json": "./package.json",
-    "./docs": {
-      "types": "./dist/src/docs/index.d.ts",
-      "default": "./dist/src/docs/index.js"
-    },
     "./ingest": {
       "types": "./dist/src/ingest/index.d.ts",
       "default": "./dist/src/ingest/index.js"
@@ -96,7 +92,6 @@
     }
   },
   "dependencies": {
-    "cheerio": "^1.2.0",
     "minimatch": "^11.0.9",
     "yaml": "^2.8.1"
   },

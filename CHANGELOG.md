@@ -4,8 +4,13 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Added
+
+- `@relayfile/docs-to-spec` is a new package holding the docs-to-spec tooling that used to ship inside `@relayfile/adapter-core`: `DocsCrawler`, `APIExtractor`, `SpecGenerator`, `MappingGenerator`, `ChangeDetector`, `SpecUpdater` and a `docs-to-spec` CLI with `generate`, `update` and `check`.
+
 ### Breaking
 
+- `@relayfile/adapter-core` no longer contains the docs-to-spec tooling or its `cheerio` dependency (and so no longer installs `css-what`, `domutils` or `parse5`). The `@relayfile/adapter-core/docs` subpath and the `docs-to-spec`, `docs-update` and `docs-check` CLI commands moved to `@relayfile/docs-to-spec`. Mappings with `adapter.source.docs` still load through `generate`, `validate` and `loadServiceSpecFromMapping`, but only when `@relayfile/docs-to-spec` is installed. Docs config and extraction types are still exported from the root entry.
 - `@relayfile/adapter-core` no longer installs `@scalar/postman-to-openapi` or `ajv`. Mappings with `source.postman` now need `npm install @scalar/postman-to-openapi@^0.6.0` (an optional peer dependency), and `validateMcpEventDeclaration` / the MCP event catalog generator need `ajv`; both fail with an error naming the package. Runtime entry points are unaffected.
 
 ## [adapters-r198] - 2026-12-22

@@ -1,0 +1,21 @@
+// The docs source, sync and LLM config types are part of the mapping YAML format,
+// so adapter-core owns them. Re-exported here so this package is self-contained.
+export type {
+  Change,
+  ChangeDetectionResult,
+  DocPage,
+  DocsLlmConfig,
+  DocsSelectorConfig,
+  DocsSourceConfig,
+  DocsSpecMetadata,
+  DocsSyncConfig,
+  DocsSyncTrigger,
+  DocsToSpecResult,
+  ExtractedAPI,
+  ExtractedAuth,
+  ExtractedEndpoint,
+  ExtractedError,
+  ExtractedParameter,
+  ExtractedWebhook,
+  UpdateResult,
+} from "@relayfile/adapter-core";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APIExtractor } from "@relayfile/adapter-core/docs";
+import { APIExtractor } from "../src/index.js";
 
 test("APIExtractor parses structured JSON responses from the LLM", async () => {
   const extractor = new APIExtractor({

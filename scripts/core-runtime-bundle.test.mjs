@@ -51,7 +51,7 @@ test('published CLI resolves tooling subpaths', () => {
     cwd: repoRoot,
     encoding: 'utf8',
   });
-  for (const command of ['generate', 'validate', 'docs-to-spec', 'docs-update', 'docs-check']) {
+  for (const command of ['generate', 'validate', '@relayfile/docs-to-spec']) {
     assert.ok(help.includes(command), `missing CLI command: ${command}`);
   }
 });
