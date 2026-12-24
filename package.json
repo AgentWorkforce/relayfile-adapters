@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "build": "npx turbo build",
-    "test": "npm run test:publish-targets && npm run test:internal-dependencies && npm run test:writeback-discovery && npm run test:digest-contracts && npm run test:catalog-task-graph && npm run test:adapter-mapping-bundle && npx turbo test catalog:check && npm run test:mcp-events && npm run test:runtime-bundle",
+    "test": "npm run test:publish-targets && npm run test:internal-dependencies && npm run test:writeback-discovery && npm run test:digest-contracts && npm run test:catalog-task-graph && npm run test:adapter-mapping-bundle && npx turbo test catalog:check && npm run test:mcp-events && npm run test:runtime-bundle && npm run test:core-clean-install",
     "test:catalog-task-graph": "node scripts/verify-catalog-check-task.mjs",
     "test:publish-targets": "node --test scripts/resolve-publish-targets.test.mjs scripts/publish-changelog.test.mjs scripts/check-mcp-event-release.test.mjs scripts/mcp-core-release.test.mjs scripts/publish-missing.test.mjs scripts/release-version-bump.test.mjs",
     "test:internal-dependencies": "node scripts/sync-internal-dependencies.mjs --check",
@@ -20,6 +20,7 @@
     "typecheck": "npx turbo typecheck",
     "test:adapter-mapping-bundle": "node --test scripts/bundle-adapter-mappings.test.mjs",
     "test:runtime-bundle": "node --test scripts/core-runtime-bundle.test.mjs",
+    "test:core-clean-install": "node --test scripts/core-clean-install.test.mjs",
     "test:mcp-events": "node --test scripts/mcp-event-contracts.test.mjs"
   },
   "devDependencies": {

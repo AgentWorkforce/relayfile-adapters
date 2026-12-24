@@ -1,8 +1,10 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
+import type { Ajv2020 } from "ajv/dist/2020.js";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { describeMissingPackage } from "../optional-package.js";
 import { EVENT_LIMITS, MCP_EVENT_SUMMARY_MAX_CHARS } from "./limits.js";
 import { findRepoRoot } from "../triggers/catalog-generator.js";
 import {
@@ -94,7 +96,24 @@ export async function generateMcpEventCatalog(repoRoot?: string) {
   return { catalog, catalogVersion, adaptersWithoutMcpEvents, limits: EVENT_LIMITS, summaryMaxChars: MCP_EVENT_SUMMARY_MAX_CHARS };
 }
 
-const schemaValidator = new Ajv2020({ strict: false, validateFormats: false });
+let schemaValidator: Ajv2020 | undefined;
+
+/**
+ * ajv only checks this repository's own event declarations, so it is a
+ * devDependency. Loading it on first use keeps `/generate` and the CLI
+ * importable without it; `require` keeps validateMcpEventDeclaration sync.
+ */
+function getSchemaValidator(): Ajv2020 {
+  if (!schemaValidator) {
+    try {
+      const ajv = createRequire(import.meta.url)("ajv/dist/2020.js") as typeof import("ajv/dist/2020.js");
+      schemaValidator = new ajv.Ajv2020({ strict: false, validateFormats: false });
+    } catch (error) {
+      throw describeMissingPackage(error, "ajv", "ajv@^8.20.0", "Validating MCP event schemas");
+    }
+  }
+  return schemaValidator;
+}
 
 export function validateMcpEventDeclaration(value: McpEventDeclaration): void {
   if (
@@ -126,6 +145,7 @@ export function validateMcpEventDeclaration(value: McpEventDeclaration): void {
     throw new Error("Invalid MCP event name/description");
   if (JSON.stringify(definition.delivery) !== '["webhook"]')
     throw new Error(`Invalid delivery for ${definition.name}`);
+  const validator = getSchemaValidator();
   for (const schema of [definition.inputSchema, definition.payloadSchema]) {
     if (
       !schema ||
@@ -136,7 +156,7 @@ export function validateMcpEventDeclaration(value: McpEventDeclaration): void {
     )
       throw new Error(`Invalid object schema for ${definition.name}`);
     try {
-      schemaValidator.compile(schema);
+      validator.compile(schema);
     } catch (error) {
       throw new Error(
         `Invalid JSON Schema for ${definition.name}: ${String(error)}`,

@@ -29,6 +29,7 @@
     "tests/scope-keys/**/*.test.ts",
     "tests/writeback-paths/**/*.test.ts",
     "tests/vfs-client/**/*.test.ts",
+    "tests/ingest/**/*.test.ts",
     "tests/mcp-events/**/*.test.ts"
   ],
   "extends": "../../tsconfig.base.json"

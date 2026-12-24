@@ -126,8 +126,12 @@ exported from the root now require an explicit subpath (a breaking import change
 
 Keep these imports in build scripts or Node.js tooling. For a Worker/runtime
 bundle, load the mapping at build time and pass the resulting object to
-`SchemaAdapter`. The CLI commands are unchanged. Tooling dependencies remain
-installed for the CLI, but are not reachable from the runtime entry. GitHub's
+`SchemaAdapter`. The CLI commands are unchanged. Tooling dependencies are not
+reachable from the runtime entry. Mappings with `source.postman` need the
+optional peer dependency `@scalar/postman-to-openapi`
+(`npm install @scalar/postman-to-openapi@^0.6.0`), and the MCP event catalog
+generator, which only runs against this repository, needs `ajv`. Each one
+fails with an error naming the package when it is missing. GitHub's
 existing lazy mapping loader uses `/ingest/mapping`; it still requires YAML
 but does not resolve crawlers or Postman conversion.
 
