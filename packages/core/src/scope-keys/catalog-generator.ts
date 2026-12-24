@@ -60,7 +60,8 @@ const NON_ADAPTER_PACKAGES = new Set([
   "@relayfile/adapter-core",
   "@relayfile/webhook-server",
   "@relayfile/relay-helpers",
-  "@relayfile/mcp-events"
+  "@relayfile/mcp-events",
+  "@relayfile/docs-to-spec"
 ]);
 
 export async function generateScopeKeyCatalog(repoRoot?: string): Promise<ScopeKeyCatalogGeneration> {

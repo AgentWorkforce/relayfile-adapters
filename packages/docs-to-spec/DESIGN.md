@@ -88,13 +88,13 @@ export interface ChangeDetectionResult { changed: boolean; reason?: string; prev
 ## CLI Commands (additions to src/cli.ts)
 
 ```
-npx adapter-core docs-to-spec --url <docs-url> [--paths /api,/webhooks] --out ./specs/
+npx @relayfile/docs-to-spec generate --url <docs-url> [--paths /api,/webhooks] --out ./specs/
   → One-shot: crawl → extract → generate spec + mapping YAML
 
-npx adapter-core docs-update --spec ./specs/example.yaml
+npx @relayfile/docs-to-spec update --spec ./specs/example.yaml
   → Re-crawl, diff, apply only changes (preserves human edits)
 
-npx adapter-core docs-check --spec ./specs/example.yaml
+npx @relayfile/docs-to-spec check --spec ./specs/example.yaml
   → Cheap change detection only (no LLM, hash check)
 ```
 

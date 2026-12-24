@@ -60,6 +60,7 @@
         "@relayfile/adapter-confluence#build",
         "@relayfile/adapter-daytona#build",
         "@relayfile/adapter-docker-hub#build",
+        "@relayfile/docs-to-spec#build",
         "@relayfile/adapter-dropbox#build",
         "@relayfile/adapter-fathom#build",
         "@relayfile/adapter-gcp#build",

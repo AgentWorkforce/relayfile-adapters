@@ -53,30 +53,19 @@ npx adapter-core init --service github --openapi https://example.com/openapi.yam
 npx adapter-core validate --spec mappings/github.mapping.yaml
 npx adapter-core generate --spec mappings/github.mapping.yaml --outdir src/generated
 npx adapter-core drift --spec mappings/github.mapping.yaml --baseline src/generated/service-spec.snapshot.json
-npx adapter-core docs-to-spec --url https://docs.example.com/api --out specs --service example
-npx adapter-core docs-check --spec specs/example.openapi.yaml
-npx adapter-core docs-update --spec specs/example.openapi.yaml
 ```
 
 ## Docs-To-Spec
 
-For APIs that only publish documentation pages, `adapter-core` can crawl those docs, extract API structure with an LLM, and emit both an OpenAPI spec and a mapping file.
+For APIs that only publish documentation pages, the separate
+[`@relayfile/docs-to-spec`](../docs-to-spec/README.md) package crawls those docs,
+extracts API structure with an LLM, and emits both an OpenAPI spec and a mapping
+file. It is not installed with `adapter-core`.
 
-```bash
-npx adapter-core docs-to-spec \
-  --url https://docs.example.com/api-reference \
-  --out ./specs \
-  --service example \
-  --paths /api-reference/endpoints,/api-reference/webhooks \
-  --sync-trigger content-hash
-```
-
-Generated OpenAPI files store crawl metadata in `x-docs-source`. That enables:
-
-- `docs-check` to do a cheap hash, RSS, or GitHub-release check before any crawl or LLM call
-- `docs-update` to re-crawl, diff against the current spec, preserve `x-human-edited: true` sections, and mark removed operations as deprecated
-
-Generated mapping files use `adapter.source.docs` so the existing runtime and generator pipeline can load documentation-backed adapters the same way it loads OpenAPI or Postman-backed adapters.
+Generated mapping files use `adapter.source.docs`. `generate`, `validate` and
+`loadServiceSpecFromMapping` resolve such a mapping by loading
+`@relayfile/docs-to-spec` on demand, so install it next to `adapter-core` when a
+mapping has a docs source; without it they fail with an error naming the package.
 
 ## Runtime
 
@@ -119,9 +108,8 @@ exported from the root now require an explicit subpath (a breaking import change
 
 | Subpath | Exports |
 | --- | --- |
-| `@relayfile/adapter-core/docs` | `DocsCrawler`, `APIExtractor`, `SpecGenerator`, `MappingGenerator`, `ChangeDetector`, `SpecUpdater`, `defaultSyncConfig`, and docs types |
 | `@relayfile/adapter-core/ingest` | `loadServiceSpecFromMapping`, OpenAPI/Postman/sample loaders, `loadMappingSpec`, `parseMappingSpecText`, `validateMappingSpec`, and service types |
-| `@relayfile/adapter-core/ingest/mapping` | Mapping parser/validator only, for consumers that need YAML mapping loading without docs or service-spec ingestion |
+| `@relayfile/adapter-core/ingest/mapping` | Mapping parser/validator only, for consumers that need YAML mapping loading without service-spec ingestion |
 | `@relayfile/adapter-core/generate` | Adapter/type generators, `detectDrift`, and trigger/scope-key/writeback-path/inbound catalog generators |
 
 Keep these imports in build scripts or Node.js tooling. For a Worker/runtime

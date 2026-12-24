@@ -1,5 +1,5 @@
 import YAML from "yaml";
-import type { MappingSpec } from "../spec/types.js";
+import type { MappingSpec } from "@relayfile/adapter-core";
 import type {
   DocsLlmConfig,
   DocsSourceConfig,
