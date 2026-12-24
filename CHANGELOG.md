@@ -4,6 +4,10 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ## [Unreleased]
 
+### Breaking
+
+- `@relayfile/adapter-core` no longer installs `@scalar/postman-to-openapi` or `ajv`. Mappings with `source.postman` now need `npm install @scalar/postman-to-openapi@^0.6.0` (an optional peer dependency), and `validateMcpEventDeclaration` / the MCP event catalog generator need `ajv`; both fail with an error naming the package. Runtime entry points are unaffected.
+
 ## [adapters-r198] - 2026-12-22
 
 ### Published packages
