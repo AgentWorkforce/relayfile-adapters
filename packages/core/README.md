@@ -67,6 +67,18 @@ Generated mapping files use `adapter.source.docs`. `generate`, `validate` and
 `@relayfile/docs-to-spec` on demand, so install it next to `adapter-core` when a
 mapping has a docs source; without it they fail with an error naming the package.
 
+Core finds the package by name, first from its own location and then from the
+mapping's directory and the working directory, so it also resolves under pnpm and
+Yarn Plug'n'Play when the project lists both packages. To skip the lookup, pass
+the loader yourself:
+
+```ts
+import { loadServiceSpecFromMapping } from "@relayfile/adapter-core/ingest";
+import { loadDocsServiceSpec } from "@relayfile/docs-to-spec";
+
+const service = await loadServiceSpecFromMapping(mapping, cwd, { loadDocsServiceSpec });
+```
+
 ## Runtime
 
 Pass the mapping object produced by your build step to the runtime adapter:

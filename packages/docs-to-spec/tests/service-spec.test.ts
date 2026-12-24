@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MappingSpec } from "@relayfile/adapter-core";
 import { loadServiceSpecFromMapping } from "@relayfile/adapter-core/ingest";
+import { loadDocsServiceSpec } from "../src/index.js";
 
 test("adapter-core resolves a source.docs mapping through this package", async (t) => {
   const requested: string[] = [];
@@ -57,4 +58,29 @@ test("adapter-core resolves a source.docs mapping through this package", async (
   assert.equal(service.sourceLocation, "https://docs.example.com/api");
   assert.ok(requested.includes("https://llm.example.test/extract"));
   assert.match(JSON.stringify(service), /\/widgets\/\{id\}/);
+});
+
+test("adapter-core uses an explicitly passed docs loader", async () => {
+  const mapping: MappingSpec = {
+    adapter: {
+      name: "widgets",
+      version: "1.0.0",
+      source: { docs: { url: "https://docs.example.com/api" } },
+    },
+    webhooks: {},
+    resources: {},
+    writebacks: {},
+  };
+  const expected = { sourceKind: "docs" } as Awaited<ReturnType<typeof loadDocsServiceSpec>>;
+  const seen: MappingSpec[] = [];
+
+  const service = await loadServiceSpecFromMapping(mapping, process.cwd(), {
+    loadDocsServiceSpec: async (spec) => {
+      seen.push(spec);
+      return expected;
+    },
+  });
+
+  assert.equal(service, expected);
+  assert.deepEqual(seen, [mapping]);
 });
