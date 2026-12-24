@@ -78,10 +78,16 @@ function runNode(args) {
 const evaluate = code => runNode(['--input-type=module', '--eval', code]);
 const cli = (...args) => runNode([join(installed, 'dist/src/cli.js'), ...args]);
 
-test('clean install omits the optional tooling packages', () => {
+test('clean install omits the optional tooling packages', async () => {
+  // The lockfile lists every installed copy, whatever its version or nesting.
+  const { packages } = JSON.parse(await readFile(join(dir, 'consumer/package-lock.json'), 'utf8'));
+  const paths = Object.keys(packages);
+  assert.ok(paths.includes('node_modules/@relayfile/adapter-core'));
+  assert.deepEqual(paths.filter(path => /(?:^|\/)node_modules\/(?:ajv|@scalar\/postman-to-openapi)$/.test(path)), []);
+  // Also rule out copies reachable from outside the consumer project.
   const require = createRequire(join(installed, 'package.json'));
-  for (const name of ['ajv/dist/2020.js', '@scalar/postman-to-openapi']) {
-    assert.throws(() => require.resolve(name), { code: 'MODULE_NOT_FOUND' }, `${name} must not be installed`);
+  for (const name of ['ajv', '@scalar/postman-to-openapi']) {
+    assert.throws(() => require.resolve(name), { code: 'MODULE_NOT_FOUND' }, `${name} must not be resolvable`);
   }
   // Prove the lookup itself works from this location.
   assert.ok(require.resolve('yaml'));
