@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describeMissingPackage } from "../optional-package.js";
+import { describeMissingPackage, isMissingPackage, projectRequires } from "../optional-package.js";
 import { EVENT_LIMITS, MCP_EVENT_SUMMARY_MAX_CHARS } from "./limits.js";
 import { findRepoRoot } from "../triggers/catalog-generator.js";
 import {
@@ -102,17 +102,30 @@ let schemaValidator: Ajv2020 | undefined;
  * ajv only checks this repository's own event declarations, so it is a
  * devDependency. Loading it on first use keeps `/generate` and the CLI
  * importable without it; `require` keeps validateMcpEventDeclaration sync.
+ * It is not an optional peer: npm would then reject (ERESOLVE) projects that
+ * use ajv 6. So look here first and then in the calling project.
  */
 function getSchemaValidator(): Ajv2020 {
   if (!schemaValidator) {
-    try {
-      const ajv = createRequire(import.meta.url)("ajv/dist/2020.js") as typeof import("ajv/dist/2020.js");
-      schemaValidator = new ajv.Ajv2020({ strict: false, validateFormats: false });
-    } catch (error) {
-      throw describeMissingPackage(error, "ajv", "ajv@^8.20.0", "Validating MCP event schemas");
-    }
+    const ajv = loadAjv();
+    schemaValidator = new ajv.Ajv2020({ strict: false, validateFormats: false });
   }
   return schemaValidator;
+}
+
+function loadAjv(): typeof import("ajv/dist/2020.js") {
+  let missing: unknown;
+  for (const require of [createRequire(import.meta.url), ...projectRequires()]) {
+    try {
+      return require("ajv/dist/2020.js");
+    } catch (error) {
+      if (!isMissingPackage(error, "ajv")) {
+        throw error;
+      }
+      missing = error;
+    }
+  }
+  throw describeMissingPackage(missing, "ajv", "ajv@^8.20.0", "Validating MCP event schemas");
 }
 
 export function validateMcpEventDeclaration(value: McpEventDeclaration): void {
