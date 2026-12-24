@@ -6,7 +6,7 @@ import test from "node:test";
 import {
   ChangeDetector,
   defaultSyncConfig,
-} from "@relayfile/adapter-core/docs";
+} from "../src/index.js";
 
 test("ChangeDetector stores and reuses content hashes", async () => {
   const stateDir = await mkdtemp(join(tmpdir(), "adapter-core-docs-"));

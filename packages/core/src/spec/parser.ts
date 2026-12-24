@@ -5,7 +5,7 @@ import type {
   DocsLlmConfig,
   DocsSourceConfig,
   DocsSyncConfig,
-} from "../docs/types.js";
+} from "./docs-types.js";
 import type { ServiceSpec } from "../ingest/types.js";
 import { extractTemplateFields, pathExists } from "./template.js";
 import type {

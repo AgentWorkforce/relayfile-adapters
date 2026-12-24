@@ -2,7 +2,7 @@ import type {
   DocsLlmConfig,
   DocsSourceConfig,
   DocsSyncConfig,
-} from "../docs/types.js";
+} from "./docs-types.js";
 
 export interface AdapterSource {
   openapi?: string;
