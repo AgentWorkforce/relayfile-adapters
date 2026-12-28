@@ -70,6 +70,6 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.13.0"
+    "@relayfile/adapter-core": "^0.14.0"
   }
 }

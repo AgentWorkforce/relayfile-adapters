@@ -8,6 +8,15 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 - `@relayfile/docs-to-spec` is a new package holding the docs-to-spec tooling that used to ship inside `@relayfile/adapter-core`: `DocsCrawler`, `APIExtractor`, `SpecGenerator`, `MappingGenerator`, `ChangeDetector`, `SpecUpdater` and a `docs-to-spec` CLI with `generate`, `update` and `check`.
 
+## [adapters-r200] - 2026-12-28
+
+### Published packages
+
+- `@relayfile/adapter-core@0.14.0`
+- `@relayfile/adapter-linear@0.9.0`
+- `@relayfile/adapter-reddit@0.6.0`
+- `@relayfile/relay-helpers@0.8.0`
+
 ### Breaking
 
 - `@relayfile/adapter-core` no longer contains the docs-to-spec tooling or its `cheerio` dependency (and so no longer installs `css-what`, `domutils` or `parse5`). The `@relayfile/adapter-core/docs` subpath and the `docs-to-spec`, `docs-update` and `docs-check` CLI commands moved to `@relayfile/docs-to-spec`. Mappings with `adapter.source.docs` still load through `generate`, `validate` and `loadServiceSpecFromMapping`, but only when `@relayfile/docs-to-spec` is installed. Docs config and extraction types are still exported from the root entry.
