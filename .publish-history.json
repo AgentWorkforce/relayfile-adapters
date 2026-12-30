@@ -40,8 +40,8 @@
     "prerelease": false
   },
   "@relayfile/adapter-linear": {
-    "source": "3f7d2de7beb28c8e56ba86dce6361915cd188339",
-    "stableVersion": "0.9.0",
+    "source": "ab7d5bc79ce38bec8eaa67252971ce5a35f1aeeb",
+    "stableVersion": "0.10.0",
     "prerelease": false
   },
   "@relayfile/adapter-airtable": {
