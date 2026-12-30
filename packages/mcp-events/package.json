@@ -43,7 +43,7 @@
     "@relayfile/adapter-github": "0.10.0",
     "@relayfile/adapter-gitlab": "0.9.0",
     "@relayfile/adapter-jira": "0.8.0",
-    "@relayfile/adapter-linear": "0.9.0",
+    "@relayfile/adapter-linear": "0.10.0",
     "@relayfile/adapter-notion": "0.9.0",
     "@relayfile/adapter-slack": "0.9.0"
   },
