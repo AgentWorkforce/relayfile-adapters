@@ -6,6 +6,7 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 ### Added
 
+- `@relayfile/adapter-linear` exports two reads for consumers that confirm an event against Linear, each with the authenticated app user (`viewer`) in the same request: `LINEAR_GET_AGENT_SESSION_QUERY` (an agent session's status, app user, issue with its agent delegate, root comment and replies, and its recent activities with signal and prompt body) and `LINEAR_GET_ISSUE_DELEGATION_QUERY` (an issue with its assignee and agent delegate). `parseLinearAgentSessionRead` and `parseLinearIssueDelegationRead` turn the responses into small typed results; they never throw, and a response they cannot read is a failure that carries Linear's error codes.
 - `@relayfile/docs-to-spec` is a new package holding the docs-to-spec tooling that used to ship inside `@relayfile/adapter-core`: `DocsCrawler`, `APIExtractor`, `SpecGenerator`, `MappingGenerator`, `ChangeDetector`, `SpecUpdater` and a `docs-to-spec` CLI with `generate`, `update` and `check`.
 
 ## [adapters-r200] - 2026-12-28
