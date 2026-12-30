@@ -74,6 +74,19 @@ if (missing.length === 0) {
   process.exit(0);
 }
 
+// The root .npmrc disables lifecycle scripts, so `npm publish` does not run
+// prepublishOnly. Check and build here, before anything is published.
+for (const [command, ...args] of [
+  ['npm', 'run', 'mappings:check', '--workspace', '@relayfile/adapter-core'],
+  ['npm', 'run', 'build'],
+]) {
+  const result = spawnSync(command, args, { cwd: repoRoot, stdio: 'inherit' });
+  if (result.status !== 0) {
+    console.error(`\n${[command, ...args].join(' ')} failed; nothing was published.`);
+    process.exit(1);
+  }
+}
+
 const failures = [];
 const succeeded = [];
 

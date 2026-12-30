@@ -3,6 +3,10 @@
   "title": "GitHub REST API writeback operations",
   "sourcePath": "./source/openapi.yaml",
   "sourceUrl": "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.yaml",
+  "upstream": {
+    "url": "https://raw.githubusercontent.com/github/rest-api-description/14eb71eac2386b10f425ed90ebc7e6ae9502860e/descriptions/api.github.com/api.github.com.yaml",
+    "sha256": "527692054ed0fc137f8ca1b7d62b80bcdb8d8552ec500713b5d6690cda9549c2"
+  },
   "operations": [
     {
       "operationId": "issues/create",

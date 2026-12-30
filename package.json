@@ -13,7 +13,7 @@
     "test:catalog-task-graph": "node scripts/verify-catalog-check-task.mjs",
     "test:publish-targets": "node --test scripts/resolve-publish-targets.test.mjs scripts/publish-changelog.test.mjs scripts/check-mcp-event-release.test.mjs scripts/mcp-core-release.test.mjs scripts/publish-missing.test.mjs scripts/release-version-bump.test.mjs",
     "test:internal-dependencies": "node scripts/sync-internal-dependencies.mjs --check",
-    "test:writeback-discovery": "node --test scripts/writeback-discovery-normalizer.test.mjs && node scripts/verify-writeback-discovery.mjs",
+    "test:writeback-discovery": "node --test scripts/writeback-discovery-normalizer.test.mjs scripts/extract-openapi-contract.test.mjs && node scripts/verify-writeback-discovery.mjs",
     "check:writeback-discovery-regen": "node scripts/check-writeback-discovery-regen.mjs",
     "test:digest-contracts": "node --test scripts/digest-layout-contracts.test.mjs && node scripts/digest-layout-contracts.mjs",
     "test:writeback-e2e": "node scripts/verify-file-native-writeback-e2e.mjs",
@@ -24,8 +24,6 @@
     "test:mcp-events": "node --test scripts/mcp-event-contracts.test.mjs"
   },
   "devDependencies": {
-    "@agentworkforce/workload-router": "^0.1.3",
-    "agent-trajectories": "^0.5.8",
     "esbuild": "^0.27.7",
     "turbo": "^2.5.0",
     "typescript": "^5.7.0",
