@@ -1,6 +1,6 @@
 {
   "name": "@relayfile/adapter-linear",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Linear adapter bootstrap package for Relayfile",
   "type": "module",
   "sideEffects": false,
