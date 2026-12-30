@@ -8,14 +8,33 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 - `@relayfile/docs-to-spec` is a new package holding the docs-to-spec tooling that used to ship inside `@relayfile/adapter-core`: `DocsCrawler`, `APIExtractor`, `SpecGenerator`, `MappingGenerator`, `ChangeDetector`, `SpecUpdater` and a `docs-to-spec` CLI with `generate`, `update` and `check`.
 
+### Security
+
+- `@relayfile/adapter-core` requires `minimatch` 11.0.10 or later and `yaml` 2.8.3 or later, so installs can no longer resolve the versions affected by GHSA-3924-r96c-gp9w, GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 and GHSA-48c2-rrv3-qjmp.
+
+## [adapters-r201] - 2026-12-30
+
+### Published packages
+
+- `@relayfile/adapter-linear@0.10.0`
+
+### Added
+
+- `@relayfile/adapter-linear` exports reads of an agent session and an issue delegate, each with the authenticated app user (`viewer`) in the same request: `LINEAR_GET_AGENT_SESSION_QUERY` (an agent session's status, app user, issue with its agent delegate, root comment and most recent replies, and its most recent prompts with signal and body, each list with truncation reported from Linear's page info), `LINEAR_GET_AGENT_SESSION_WITH_ACTIVITY_QUERY` (the same, plus one activity of the session by id) and `LINEAR_GET_ISSUE_DELEGATE_QUERY` (an issue with its assignee and agent delegate). `parseLinearAgentSessionRead` and `parseLinearIssueDelegateRead` turn the responses into small typed results. They never throw, and they report a definite answer only from a complete response: any GraphQL error is a failure that carries Linear's error codes, a requested field that is missing or has the wrong type is `malformed`, and only an explicit `null` on a nullable field means "none". Callers compare the returned ids with the ones they asked for.
+
+## [adapters-r200] - 2026-12-28
+
+### Published packages
+
+- `@relayfile/adapter-core@0.14.0`
+- `@relayfile/adapter-linear@0.9.0`
+- `@relayfile/adapter-reddit@0.6.0`
+- `@relayfile/relay-helpers@0.8.0`
+
 ### Breaking
 
 - `@relayfile/adapter-core` no longer contains the docs-to-spec tooling or its `cheerio` dependency (and so no longer installs `css-what`, `domutils` or `parse5`). The `@relayfile/adapter-core/docs` subpath and the `docs-to-spec`, `docs-update` and `docs-check` CLI commands moved to `@relayfile/docs-to-spec`. Mappings with `adapter.source.docs` still load through `generate`, `validate` and `loadServiceSpecFromMapping`, but only when `@relayfile/docs-to-spec` is installed. Docs config and extraction types are still exported from the root entry.
 - `@relayfile/adapter-core` no longer installs `@scalar/postman-to-openapi` or `ajv`. Mappings with `source.postman` now need `npm install @scalar/postman-to-openapi@^0.6.0` (an optional peer dependency), and `validateMcpEventDeclaration` / the MCP event catalog generator need `ajv`; both fail with an error naming the package. Runtime entry points are unaffected.
-
-### Security
-
-- `@relayfile/adapter-core` requires `minimatch` 11.0.10 or later and `yaml` 2.8.3 or later, so installs can no longer resolve the versions affected by GHSA-3924-r96c-gp9w, GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 and GHSA-48c2-rrv3-qjmp.
 
 ## [adapters-r198] - 2026-12-22
 

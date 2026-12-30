@@ -30,7 +30,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@relayfile/adapter-core": "^0.13.0",
+    "@relayfile/adapter-core": "^0.14.0",
     "cheerio": "^1.2.0",
     "yaml": "^2.8.3"
   },

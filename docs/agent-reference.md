@@ -197,6 +197,13 @@ and `LAYOUT.md` changes that consumers must resync against belong here (see
 #   dry_run: true to skip the actual publish, version commit, and push
 ```
 
+The root `.npmrc` sets `ignore-scripts=true`, so npm runs neither dependency
+install scripts nor our own lifecycle hooks (`prepublishOnly` included). Release
+through the workflow, which builds before packing; `scripts/publish-missing.mjs`
+also checks and builds first. If you ever pack or publish a package by hand, run
+`npm run mappings:check -w @relayfile/adapter-core` and `npx turbo build` first,
+or the tarball can carry stale mappings or no `dist/`.
+
 Use one bullet per package under `## [Unreleased]`. Start each bullet with its
 backticked npm name, for example ``- `@relayfile/adapter-core` fixes glob matching.``
 Put it under Added, Changed, Deprecated, Fixed, Security, Removed, Breaking or

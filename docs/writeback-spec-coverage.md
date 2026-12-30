@@ -8,7 +8,7 @@ Contract-backed means the endpoint uses `contractEndpoint(...)`, loads its reque
 
 | Adapter | Contract source | Contract-backed endpoints | Inline endpoints | Notes |
 |---|---|---:|---:|---|
-| github | OpenAPI snapshot in `scripts/integration-contracts/github/source/openapi.yaml`, selected by `scripts/integration-contracts/github/writeback.openapi.json` | 5 | 3 | `issues/create`, `issues/create-comment`, `pulls/create-review`, `pulls/merge`, and `pulls/create-reply-for-review-comment` are spec-backed with small relayfile overlays. Pull request create, ref push, and pull request close (`close.json`) use inline JS schemas. |
+| github | OpenAPI extract in `scripts/integration-contracts/github/source/openapi.yaml`, generated from the pinned upstream description and operation list in `scripts/integration-contracts/github/writeback.openapi.json` | 5 | 3 | `issues/create`, `issues/create-comment`, `pulls/create-review`, `pulls/merge`, and `pulls/create-reply-for-review-comment` are spec-backed with small relayfile overlays. Pull request create, ref push, and pull request close (`close.json`) use inline JS schemas. |
 | asana | None | 0 | 4 | Inline JS schemas. |
 | azure-blob | None | 0 | 2 | Inline JS schemas. |
 | bitbucket | None | 0 | 0 | Sync and webhook records are readable; retired native Issues have no writable contract. Pull-request discovery is sampled from synced records, but no file-native writeback executor is shipped. |
@@ -50,7 +50,7 @@ Contract-backed means the endpoint uses `contractEndpoint(...)`, loads its reque
 When an adapter moves an endpoint from `endpoint(...)` to `contractEndpoint(...)`:
 
 1. Add or update a contract manifest under `scripts/integration-contracts/<adapter>/`.
-2. Keep full upstream specs under a nested directory such as `source/` so only the manifest is auto-loaded.
+2. Pin the upstream OpenAPI description in the manifest's `upstream` block (immutable URL and SHA-256) and list the operations, then run `node scripts/extract-openapi-contract.mjs <adapter>`. It writes the request contracts of those operations under `source/`, where only the manifest loads them. Do not commit the full description. Run the script again after changing the operation list or the pin; `--check` compares the committed extract with upstream.
 3. Regenerate discovery with `node scripts/generate-writeback-discovery.mjs`.
 4. Run `npm run test:writeback-discovery`.
 5. Update this table with the new contract-backed and inline endpoint counts.

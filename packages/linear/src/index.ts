@@ -10,6 +10,7 @@ export * from './thread.js';
 export * from './webhook-normalizer.js';
 export * from './types.js';
 export * from './queries.js';
+export * from './agent-session-and-delegate-reads.js';
 export * from './writeback.js';
 export * from './agent-activity-reconciliation.js';
 export * from './emit-auxiliary-files.js';
