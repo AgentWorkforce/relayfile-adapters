@@ -4,23 +4,30 @@
  *
  * Each query has a pure parser that turns Linear's GraphQL response into a
  * small typed result. A parser never throws, and it reports a definite answer
- * only from a complete response: any GraphQL error (a rate limit, a missing
- * entity, a field that failed), and any field or list the query asked for that
- * is missing, is `{ ok: false }`, never "absent" or "empty". `agentSession` and
- * `issue` are non-null in Linear's schema, so Linear reports a missing one as
- * an error, and the parsers report that as `{ ok: false }` with its error codes.
+ * only from a complete response:
  *
- * The parsers do not check ids or statuses against what the caller expects: a
- * caller compares the returned ids with the ones it asked for and with
- * `viewerId`, and accepts only the statuses it knows.
+ * - Any non-empty `errors` is `{ ok: false, reason: 'graphql_errors' }` with
+ *   Linear's error codes, even when data came back with it: Linear can answer
+ *   a query in part. A rate limit and a missing entity are both errors.
+ * - `agentSession` and `issue` are non-null in Linear's schema, so a missing
+ *   one comes back as an error; a bare `null` or a missing one is
+ *   `{ ok: false, reason: 'malformed' }`, never "absent".
+ * - Any field the query asked for that is missing or has the wrong type is
+ *   `malformed`. Only an explicit `null` on a field Linear declares nullable
+ *   means "none" (no issue, no comment, no delegate, no signal).
+ *
+ * The parsers do not check ids or statuses against what the caller expects.
+ * A caller must compare the returned session, activity and issue ids with the
+ * ones it asked for, compare the app user and delegate with `viewerId`, and
+ * accept only the statuses it knows.
  */
 import { LINEAR_ISSUE_FIELDS } from './queries.js';
 
-/** How many of the session's most recent activities the session read returns (newest first). */
-export const LINEAR_AGENT_SESSION_READ_ACTIVITY_COUNT = 20;
+/** How many of the session's most recent prompts the session read returns (newest first). */
+export const LINEAR_AGENT_SESSION_READ_PROMPT_COUNT = 20;
 /** How many of the most recent replies to the session's root comment the session read returns (newest first). */
 export const LINEAR_AGENT_SESSION_READ_REPLY_COUNT = 50;
-/** `labels(first: 20)` in `LINEAR_ISSUE_FIELDS`: a full page may be truncated. */
+/** `labels(first: 20)` in `LINEAR_ISSUE_FIELDS`, which asks for no page info: a full page may be truncated. */
 const ISSUE_LABEL_PAGE_SIZE = 20;
 
 const DELEGATE_ISSUE_FIELDS = `
@@ -52,7 +59,8 @@ const ACTIVITY_FIELDS = `
           }
 `;
 
-// Linear returns a connection newest first with `first` and oldest first with `last`.
+// Linear returns a connection newest first with `first` and oldest first with `last`. The prompt
+// list is filtered to prompts, so the agent's own progress activities cannot push a prompt off it.
 function agentSessionQuery(withActivity: boolean): string {
   return `
   query GetAgentSession($id: String!${withActivity ? ', $activityId: ID!' : ''}) {
@@ -73,12 +81,18 @@ ${DELEGATE_ISSUE_FIELDS}
       comment {
 ${COMMENT_FIELDS}
         children(first: ${LINEAR_AGENT_SESSION_READ_REPLY_COUNT}, orderBy: createdAt) {
+          pageInfo {
+            hasNextPage
+          }
           nodes {
 ${COMMENT_FIELDS}
           }
         }
       }
-      activities(first: ${LINEAR_AGENT_SESSION_READ_ACTIVITY_COUNT}, orderBy: createdAt) {
+      prompts: activities(first: ${LINEAR_AGENT_SESSION_READ_PROMPT_COUNT}, orderBy: createdAt, filter: { type: { eq: "prompt" } }) {
+        pageInfo {
+          hasNextPage
+        }
         nodes {
 ${ACTIVITY_FIELDS}
         }
@@ -93,12 +107,13 @@ ${ACTIVITY_FIELDS}
 `;
 }
 
-/** An agent session (`$id`) with its issue and delegate, its comment thread and its most recent activities, with the viewer. */
+/** An agent session (`$id`) with its issue and delegate, its comment thread and its most recent prompts, with the viewer. */
 export const LINEAR_GET_AGENT_SESSION_QUERY = agentSessionQuery(false);
 
 /**
  * `LINEAR_GET_AGENT_SESSION_QUERY`, plus one activity of that session by id
- * (`$activityId`) as `requestedActivity`, wherever it falls in the session.
+ * (`$activityId`) as `requestedActivity`, of any type and wherever it falls
+ * in the session.
  */
 export const LINEAR_GET_AGENT_SESSION_WITH_ACTIVITY_QUERY = agentSessionQuery(true);
 
@@ -116,12 +131,14 @@ ${DELEGATE_ISSUE_FIELDS}
 
 export interface LinearReadIssue {
   id: string;
-  identifier?: string;
+  identifier: string;
   title: string;
+  /** Empty when Linear says the issue has no description. */
   description: string;
-  url?: string;
-  team?: { id?: string; key?: string; name?: string };
-  project?: { id?: string; name?: string };
+  url: string;
+  team: { id: string; key: string; name: string };
+  /** Absent when Linear says the issue is in no project. */
+  project?: { id: string; name: string };
   labels: string[];
   /** The label page was full, so there may be more labels than listed. */
   labelsTruncated?: true;
@@ -134,7 +151,8 @@ export interface LinearReadIssue {
 export interface LinearReadComment {
   id: string;
   body: string;
-  createdAt?: string;
+  createdAt: string;
+  /** Absent when Linear says the comment has no user (for example, an integration's comment). */
   userId?: string;
   userName?: string;
 }
@@ -142,7 +160,7 @@ export interface LinearReadComment {
 export interface LinearReadActivity {
   id: string;
   createdAt: string;
-  /** For example `stop`, on a user prompt that asks the agent to stop. */
+  /** For example `stop`, on a user prompt that asks the agent to stop. Absent when Linear says there is none. */
   signal?: string;
   /** The content's GraphQL type, for example `AgentActivityPromptContent`. */
   type: string;
@@ -163,8 +181,12 @@ export interface LinearReadAgentSession {
   comment?: LinearReadComment;
   /** Newest first, at most LINEAR_AGENT_SESSION_READ_REPLY_COUNT. Empty without a root comment. */
   replies: LinearReadComment[];
-  /** Newest first, at most LINEAR_AGENT_SESSION_READ_ACTIVITY_COUNT. */
-  activities: LinearReadActivity[];
+  /** Linear has more replies than listed. */
+  repliesTruncated?: true;
+  /** The session's prompt activities, newest first, at most LINEAR_AGENT_SESSION_READ_PROMPT_COUNT. */
+  prompts: LinearReadActivity[];
+  /** Linear has more prompts than listed. */
+  promptsTruncated?: true;
   /**
    * Only for `LINEAR_GET_AGENT_SESSION_WITH_ACTIVITY_QUERY`: the activity asked
    * for, or `null` when Linear answered that the session has no activity with
@@ -202,26 +224,36 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/** A field the query asked for and Linear declares non-null. */
-function required(parent: Fields, key: string): unknown {
-  const value = parent[key];
-  if (value === undefined || value === null) throw new Incomplete();
-  return value;
-}
-
+/** A non-empty string field Linear declares non-null. */
 function requiredText(parent: Fields, key: string): string {
-  const value = text(required(parent, key));
+  const value = text(parent[key]);
   if (value === undefined) throw new Incomplete();
   return value;
 }
 
+/** A string field Linear declares non-null that may be empty (a body). */
+function requiredString(parent: Fields, key: string): string {
+  const value = parent[key];
+  if (typeof value !== 'string') throw new Incomplete();
+  return value;
+}
+
+/** A nullable string field: `null` is Linear's "none"; a missing key or another type is not an answer. */
+function nullableString(parent: Fields, key: string): string | null {
+  const value = parent[key];
+  if (value === null) return null;
+  if (typeof value !== 'string') throw new Incomplete();
+  return value;
+}
+
+/** An object field Linear declares non-null. */
 function requiredRecord(parent: Fields, key: string): Fields {
-  const value = record(required(parent, key));
+  const value = record(parent[key]);
   if (!value) throw new Incomplete();
   return value;
 }
 
-/** A nullable object field the query asked for: `null` is Linear's answer, a missing key is not. */
+/** A nullable object field: `null` is Linear's "none"; a missing key or another type is not an answer. */
 function nullableRecord(parent: Fields, key: string): Fields | null {
   const value = parent[key];
   if (value === null) return null;
@@ -241,6 +273,13 @@ function connectionNodes(parent: Fields, key: string): Fields[] {
   });
 }
 
+/** A connection's `pageInfo.hasNextPage`, which the query asked for. */
+function hasNextPage(parent: Fields, key: string): boolean {
+  const value = requiredRecord(requiredRecord(parent, key), 'pageInfo').hasNextPage;
+  if (typeof value !== 'boolean') throw new Incomplete();
+  return value;
+}
+
 function errorCodes(errors: unknown[]): string[] {
   return errors
     .map((error) => text(record(record(error)?.extensions)?.code))
@@ -248,22 +287,19 @@ function errorCodes(errors: unknown[]): string[] {
 }
 
 function parseIssue(issue: Fields): LinearReadIssue {
-  const id = requiredText(issue, 'id');
-  const title = requiredText(issue, 'title');
-  const team = record(issue.team);
-  const project = record(issue.project);
+  const team = requiredRecord(issue, 'team');
+  const project = nullableRecord(issue, 'project');
   const labelNodes = connectionNodes(issue, 'labels');
   const assignee = nullableRecord(issue, 'assignee');
   const delegate = nullableRecord(issue, 'delegate');
   return {
-    id,
-    ...(text(issue.identifier) ? { identifier: text(issue.identifier)! } : {}),
-    title,
-    description: typeof issue.description === 'string' ? issue.description : '',
-    ...(text(issue.url) ? { url: text(issue.url)! } : {}),
-    ...(team ? { team: { ...(text(team.id) ? { id: text(team.id)! } : {}), ...(text(team.key) ? { key: text(team.key)! } : {}),
-      ...(text(team.name) ? { name: text(team.name)! } : {}) } } : {}),
-    ...(project ? { project: { ...(text(project.id) ? { id: text(project.id)! } : {}), ...(text(project.name) ? { name: text(project.name)! } : {}) } } : {}),
+    id: requiredText(issue, 'id'),
+    identifier: requiredText(issue, 'identifier'),
+    title: requiredText(issue, 'title'),
+    description: nullableString(issue, 'description') ?? '',
+    url: requiredText(issue, 'url'),
+    team: { id: requiredText(team, 'id'), key: requiredText(team, 'key'), name: requiredText(team, 'name') },
+    ...(project ? { project: { id: requiredText(project, 'id'), name: requiredText(project, 'name') } } : {}),
     labels: labelNodes.map((label) => requiredText(label, 'name')),
     ...(labelNodes.length >= ISSUE_LABEL_PAGE_SIZE ? { labelsTruncated: true as const } : {}),
     ...(assignee ? { assigneeId: requiredText(assignee, 'id') } : {}),
@@ -272,33 +308,27 @@ function parseIssue(issue: Fields): LinearReadIssue {
 }
 
 function parseComment(comment: Fields): LinearReadComment {
-  const id = requiredText(comment, 'id');
-  if (typeof comment.body !== 'string') throw new Incomplete();
-  const user = record(comment.user);
+  const user = nullableRecord(comment, 'user');
   return {
-    id,
-    body: comment.body,
-    ...(text(comment.createdAt) ? { createdAt: text(comment.createdAt)! } : {}),
-    ...(text(user?.id) ? { userId: text(user!.id)! } : {}),
-    ...(text(user?.name) ? { userName: text(user!.name)! } : {}),
+    id: requiredText(comment, 'id'),
+    body: requiredString(comment, 'body'),
+    createdAt: requiredText(comment, 'createdAt'),
+    ...(user ? { userId: requiredText(user, 'id'), userName: requiredString(user, 'name') } : {}),
   };
 }
 
 function parseActivity(activity: Fields): LinearReadActivity {
-  const id = requiredText(activity, 'id');
-  const createdAt = requiredText(activity, 'createdAt');
-  // `null` is Linear's "no signal"; a missing field is not an answer.
-  const signal = activity.signal === null ? undefined : text(activity.signal);
-  if (activity.signal !== null && signal === undefined) throw new Incomplete();
+  // `null` is Linear's "no signal"; a missing field or another type is not an answer.
+  const signal = nullableString(activity, 'signal');
   const content = requiredRecord(activity, 'content');
   const type = requiredText(content, '__typename');
-  if (type === 'AgentActivityPromptContent' && typeof content.body !== 'string') throw new Incomplete();
+  const body = type === 'AgentActivityPromptContent' ? requiredString(content, 'body') : undefined;
   return {
-    id,
-    createdAt,
+    id: requiredText(activity, 'id'),
+    createdAt: requiredText(activity, 'createdAt'),
     ...(signal ? { signal } : {}),
     type,
-    ...(typeof content.body === 'string' ? { body: content.body } : {}),
+    ...(body !== undefined ? { body } : {}),
   };
 }
 
@@ -330,6 +360,8 @@ export function parseLinearAgentSessionRead(response: unknown): LinearAgentSessi
     const comment = nullableRecord(session, 'comment');
     const requested = 'requestedActivity' in session ? connectionNodes(session, 'requestedActivity') : undefined;
     if (requested && requested.length > 1) throw new Incomplete();
+    const repliesTruncated = comment ? hasNextPage(comment, 'children') : false;
+    const promptsTruncated = hasNextPage(session, 'prompts');
     return {
       ok: true,
       viewerId,
@@ -342,7 +374,9 @@ export function parseLinearAgentSessionRead(response: unknown): LinearAgentSessi
         ...(issue ? { issue: parseIssue(issue) } : {}),
         ...(comment ? { comment: parseComment(comment) } : {}),
         replies: comment ? connectionNodes(comment, 'children').map(parseComment) : [],
-        activities: connectionNodes(session, 'activities').map(parseActivity),
+        ...(repliesTruncated ? { repliesTruncated: true as const } : {}),
+        prompts: connectionNodes(session, 'prompts').map(parseActivity),
+        ...(promptsTruncated ? { promptsTruncated: true as const } : {}),
         ...(requested ? { requestedActivity: requested[0] ? parseActivity(requested[0]) : null } : {}),
       },
     };
