@@ -43,6 +43,18 @@ test("describeMissingPackage names the package to install", () => {
   }
 });
 
+test("describeMissingPackage recognizes Yarn Plug'n'Play errors", () => {
+  const pnpError = (request: string) =>
+    Object.assign(new Error(`@relayfile/adapter-core tried to access ${request}, but it isn't declared in its dependencies`), {
+      code: "MODULE_NOT_FOUND",
+      data: { request },
+    });
+  const missing = describeMissingPackage(pnpError("ajv/dist/2020.js"), "ajv", "ajv@^8.20.0", "Validating") as Error;
+  assert.match(missing.message, /npm install ajv@\^8\.20\.0/);
+  const transitive = pnpError("fast-uri");
+  assert.equal(describeMissingPackage(transitive, "ajv", "ajv", "Validating"), transitive);
+});
+
 test("describeMissingPackage passes other failures through", () => {
   const transitive = Object.assign(
     new Error("Cannot find module 'fast-uri'\nRequire stack:\n- /app/node_modules/'ajv'/dist/core.js"),

@@ -126,8 +126,9 @@ exported from the root now require an explicit subpath (a breaking import change
 
 Keep these imports in build scripts or Node.js tooling. For a Worker/runtime
 bundle, load the mapping at build time and pass the resulting object to
-`SchemaAdapter`. The CLI commands are unchanged. Tooling dependencies are not
-reachable from the runtime entry. Mappings with `source.postman` need the
+`SchemaAdapter`. The docs commands (`docs-to-spec`, `docs-update`, `docs-check`)
+moved to `@relayfile/docs-to-spec`; the other CLI commands are unchanged. Tooling
+dependencies are not reachable from the runtime entry. Mappings with `source.postman` need the
 optional peer dependency `@scalar/postman-to-openapi`
 (`npm install @scalar/postman-to-openapi@^0.6.0`), and the MCP event catalog
 generator, which only runs against this repository, needs `ajv`. Each one

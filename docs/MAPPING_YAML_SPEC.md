@@ -35,6 +35,9 @@ At least one of `openapi`, `postman`, `samples`, or `docs` must be present.
 
 #### `adapter.source.docs`
 
+Loading a mapping with a docs source requires `@relayfile/docs-to-spec`, installed
+next to `@relayfile/adapter-core`.
+
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `url` | string | yes | Root documentation URL |

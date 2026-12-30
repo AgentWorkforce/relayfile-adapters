@@ -8,6 +8,10 @@ Cross-package release notes for the relayfile adapters workspace. Add package-sc
 
 - `@relayfile/docs-to-spec` is a new package holding the docs-to-spec tooling that used to ship inside `@relayfile/adapter-core`: `DocsCrawler`, `APIExtractor`, `SpecGenerator`, `MappingGenerator`, `ChangeDetector`, `SpecUpdater` and a `docs-to-spec` CLI with `generate`, `update` and `check`.
 
+### Security
+
+- `@relayfile/adapter-core` requires `minimatch` 11.0.10 or later and `yaml` 2.8.3 or later, so installs can no longer resolve the versions affected by GHSA-3924-r96c-gp9w, GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249 and GHSA-48c2-rrv3-qjmp.
+
 ## [adapters-r201] - 2026-12-30
 
 ### Published packages

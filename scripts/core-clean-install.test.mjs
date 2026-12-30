@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,13 +69,13 @@ after(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-function runNode(args) {
-  const result = spawnSync(process.execPath, args, { cwd: join(dir, 'consumer'), encoding: 'utf8', env });
+function runNode(args, cwd = join(dir, 'consumer')) {
+  const result = spawnSync(process.execPath, args, { cwd, encoding: 'utf8', env });
   assert.ifError(result.error);
   return result;
 }
 
-const evaluate = code => runNode(['--input-type=module', '--eval', code]);
+const evaluate = (code, cwd) => runNode(['--input-type=module', '--eval', code], cwd);
 const cli = (...args) => runNode([join(installed, 'dist/src/cli.js'), ...args]);
 
 test('clean install omits the optional tooling packages', async () => {
@@ -139,5 +139,43 @@ test('MCP event validation names ajv to install', () => {
     const { status, stderr } = cli('mcp-events', command, '--repo-root', join(dir, 'workspace'));
     assert.equal(status, 1);
     assert.ok(stderr.includes(AJV_INSTALL), stderr);
+  }
+});
+
+// adapter-core sits at the root and the tooling only in one workspace, so core
+// cannot reach it from its own location. An ajv 6 at the root must not win.
+test('optional packages installed only in the calling workspace are found', async () => {
+  const app = join(dir, 'consumer/app');
+  await mkdir(join(app, 'node_modules/@scalar'), { recursive: true });
+  for (const name of ['ajv', '@scalar/postman-to-openapi']) {
+    await symlink(fileURLToPath(new URL(`../node_modules/${name}`, import.meta.url)), join(app, 'node_modules', name), 'junction');
+  }
+  await writeFile(join(app, 'collection.json'), JSON.stringify({
+    info: { name: 'Widgets', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+    item: [{ name: 'List', request: { method: 'GET', url: { raw: 'https://api.example.com/widgets', path: ['widgets'] } } }],
+  }));
+  const rootAjv = join(dir, 'consumer/node_modules/ajv');
+  const code = `
+    import { validateMcpEventDeclaration } from '@relayfile/adapter-core/generate';
+    import { loadPostmanSpec } from '@relayfile/adapter-core/ingest';
+    try { validateMcpEventDeclaration(${JSON.stringify(eventDeclaration)}); } catch (error) { console.log(error.message); }
+    console.log(JSON.stringify(await loadPostmanSpec('collection.json')));
+  `;
+  try {
+    for (const withAjv6AtRoot of [false, true]) {
+      if (withAjv6AtRoot) {
+        await mkdir(rootAjv);
+        await writeFile(join(rootAjv, 'package.json'), JSON.stringify({ name: 'ajv', version: '6.12.6', main: 'index.js' }));
+        await writeFile(join(rootAjv, 'index.js'), '');
+      }
+      const { status, stdout, stderr } = evaluate(code, app);
+      assert.equal(status, 0, stderr);
+      // The fixture has no agent field: this check runs only after ajv compiled both schemas.
+      assert.match(stdout, /Payload must require string agent/);
+      assert.match(stdout, /\/widgets/);
+    }
+  } finally {
+    await rm(rootAjv, { recursive: true, force: true });
+    await rm(app, { recursive: true, force: true });
   }
 });
